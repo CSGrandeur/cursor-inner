@@ -518,7 +518,7 @@ func (s *Server) runSSE(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("connect-protocol-version", "1")
 	w.WriteHeader(http.StatusOK)
 	flush(w)
-	if session.Finished() && session.HasQueuedInput() {
+	if session.Finished() && session.HasResumableInput() {
 		// 这条 run 结束之后又收到了后台任务结果这类输入（见 Hub 的 finished 分支）。
 		// 客户端 resume 它是来取这一轮结果的：接着跑一轮，而不是回放旧状态后直接结束。
 		slog.Debug("RunSSE resume，有新的输入，接着跑一轮", "request", id)

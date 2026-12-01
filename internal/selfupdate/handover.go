@@ -58,7 +58,11 @@ func (d Dir) path(name string) string { return filepath.Join(string(d), name) }
 func (d Dir) PlanPath() string        { return d.path("plan.json") }
 
 func (d Dir) reset() error {
-	for _, n := range []string{"plan.json", "ready.json", "released", "ok.json", "abort", "succession.json"} {
+	// 不能在新一次交接开始时删掉 succession.json。旧进程可能还在排空，它的守护进程靠这份记录
+	// 判断退出是交接而不是崩溃。若一次失败的再交接先清掉记录，排空结束时会误撤接管
+	//（删 takeover.on、还原设置、结束 Cursor），下一次迁入口的 Adopt 就会报
+	//「上一个进程没有处于接管状态」。成功的交接会在写新记录时覆盖这份文件。
+	for _, n := range []string{"plan.json", "ready.json", "released", "ok.json", "abort"} {
 		if err := os.Remove(d.path(n)); err != nil && !os.IsNotExist(err) {
 			return err
 		}

@@ -215,7 +215,7 @@ func (s *Session) restoreFromRequest(ctx context.Context, send Emit, conversatio
 		}
 		blobs[string(id)] = data
 	}
-	for id, data := range s.history.Blobs() {
+	for id, data := range s.history.StateBlobs(state) {
 		if _, ok := blobs[id]; !ok {
 			blobs[id] = data
 		}
@@ -379,6 +379,24 @@ func (s *Session) HasQueuedInput() bool {
 	s.queueMu.Lock()
 	defer s.queueMu.Unlock()
 	return len(s.queued) > 0 || len(s.inserts) > 0 || len(s.pending) > 0 || s.hasPendingExec()
+}
+
+// HasResumableInput 报告已结束的会话在收到后台 resume 时是否真的要继续跑一轮。
+// 已经超时并以 pendingExecNotice 暂停的工具，在没有收到晚到结果帧之前只回放检查点，不重复白等。
+func (s *Session) HasResumableInput() bool {
+	s.queueMu.Lock()
+	queued := len(s.queued) > 0 || len(s.inserts) > 0 || len(s.pending) > 0
+	s.queueMu.Unlock()
+	if queued {
+		return true
+	}
+	s.stateMu.Lock()
+	summarize := s.run != nil && s.run.GetAction().GetSummarizeAction() != nil
+	s.stateMu.Unlock()
+	if summarize {
+		return true
+	}
+	return s.hasResumableExec()
 }
 
 func (s *Session) deliverInteraction(msg *cursorpb.InteractionResponse) {
@@ -617,7 +635,7 @@ func (s *Session) Run(ctx context.Context, dial dialer.Func, emit Emit) (runErr 
 	}
 	slog.Info("▶ "+name, "conversation", short, "turn", userTurns(messages), "window", model.ContextWindow)
 	newTurnDiag(s.run, reqCtx, len(s.mcp), len(catalog), messages).log()
-	if skipReason != "" && s.HasQueuedInput() {
+	if skipReason != "" && s.HasResumableInput() {
 		// 后台任务完成这类输入是在上一轮结束之后送进这条 run 的，动作本身还是“继续运行”，
 		// 但确实有新的输入要交给模型。下一轮循环开头的 drainSteer 会把它并进历史。
 		slog.Info("turn_continue 有新的输入，接着跑一轮", "conversation", short, "action", plan.kind, "reason", skipReason, logx.FileOnly)
@@ -628,8 +646,11 @@ func (s *Session) Run(ctx context.Context, dial dialer.Func, emit Emit) (runErr 
 		return send(interaction(&cursorpb.InteractionUpdate{Message: &cursorpb.InteractionUpdate_TurnEnded{TurnEnded: &cursorpb.TurnEndedUpdate{}}}))
 	}
 	if s.foreignPendingExec() {
-		_, err = s.pauseTurn(send, conversation, system, messages, mode, "An earlier editor execution in this conversation is still unresolved. Resume that turn or inspect its state before issuing another action.")
-		return err
+		closed, perr := s.pauseTurn(send, conversation, system, messages, mode, "An earlier editor execution in this conversation is still unresolved. Resume that turn or inspect its state before issuing another action.")
+		if conversation != "" {
+			_ = s.history.Save(conversation, closed)
+		}
+		return perr
 	}
 	var resumePause string
 	messages, resumePause, err = s.resumeExecJobs(ctx, send, messages)
@@ -637,8 +658,11 @@ func (s *Session) Run(ctx context.Context, dial dialer.Func, emit Emit) (runErr 
 		return err
 	}
 	if resumePause != "" {
-		_, err = s.pauseTurn(send, conversation, system, messages, mode, resumePause)
-		return err
+		closed, perr := s.pauseTurn(send, conversation, system, messages, mode, resumePause)
+		if conversation != "" {
+			_ = s.history.Save(conversation, closed)
+		}
+		return perr
 	}
 	runlog.Emit(runlog.Note{Kind: "turn", Request: s.RequestID, Model: name, Detail: "start", Messages: userTurns(messages)})
 	defer func() {
@@ -830,6 +854,9 @@ next:
 					outcome.text = appendLoopReminder(outcome.text, rem)
 				}
 				messages = append(messages, toolResult(outcome))
+				if outcome.pause == "" {
+					s.noteExecCommitted(outcome.call.ID)
+				}
 				if outcome.mode != "" {
 					mode = modeFromID(outcome.mode)
 					catalog = s.catalogFor(mode)
@@ -1296,6 +1323,7 @@ func (s *Session) execLoop(ctx context.Context, send Emit, call provider.ToolCal
 				}
 				out, e := s.stopTool(send, call, ui, leftRunning(call.Name))
 				out.pause = pendingExecNotice
+				s.pauseExecJob(call.ID)
 				return out, e
 			}
 			if errors.Is(err, errBreak) {
@@ -1422,6 +1450,7 @@ func (s *Session) runParallel(ctx context.Context, send Emit, calls []provider.T
 			} else {
 				out, _ := s.stopTool(send, job.call, job.ui, toolStopped)
 				out.pause = pendingExecNotice
+				s.pauseExecJob(job.call.ID)
 				outcomes[index] = out
 				if failure.reason == "execution_total_limit" {
 					_ = send(abortExec(failure.id))

@@ -41,6 +41,7 @@ var Suffixes = []string{
 	// googleapis.com 盖住 oauth2 / businessaicode / aiplatform / discoveryengine /
 	// cloudcode-pa / daily-cloudcode-pa / aicode / play / storage.googleapis.com 等。
 	// Cloud Run 更新器（antigravity-*-auto-updater-*.run.app）见 antigravityCloudRun。
+	// gvt1.com 盖住 edgedl.me.gvt1.com 等官方客户端组件与更新下载 CDN。
 	"google",
 	"goog",
 	"google.com",
@@ -49,6 +50,7 @@ var Suffixes = []string{
 	"googleapis.com",
 	"googleusercontent.com",
 	"gstatic.com",
+	"gvt1.com",
 }
 
 // Hosts 是只按完整主机名匹配的官方端点：它们的上级域名是公共云或第三方，不能按后缀收。

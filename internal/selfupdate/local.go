@@ -32,6 +32,9 @@ type LocalResult struct {
 type LocalOptions struct {
 	DryRun        bool
 	InterruptBusy bool
+	// Dest 若非空且与正在运行的文件不是同一路径，预检通过后把新程序装到 Dest 并交接到那里，
+	// 不改正在运行的原路径。用于把入口迁到稳定的 cursor-inner.exe。Dest 与原路径相同时仍走同路径替换。
+	Dest string
 }
 
 func (u *Updater) ApplyLocal(ctx context.Context, src string, dryRun bool) (LocalResult, error) {
@@ -53,6 +56,15 @@ func (u *Updater) ApplyLocalOpts(ctx context.Context, src string, opt LocalOptio
 	}
 	if same, _ := sameFile(src, u.opt.Exe); same {
 		return res, errors.New("要换上的程序就是正在运行的这个文件")
+	}
+	dest := strings.TrimSpace(opt.Dest)
+	if dest != "" {
+		dest, err = filepath.Abs(dest)
+		if err != nil {
+			return res, err
+		}
+		u.setLaunchPath(dest)
+		defer u.setLaunchPath("")
 	}
 	u.mu.Lock()
 	if u.running {
@@ -100,18 +112,34 @@ func (u *Updater) ApplyLocalOpts(ctx context.Context, src string, opt LocalOptio
 		}
 	}
 	u.set(func(s *Status) { s.State = StateHandover })
-	backup, err := Swap(u.opt.Exe, staged)
-	if err != nil {
-		u.set(func(s *Status) { s.State, s.Error = StateFailed, err.Error() })
-		return res, err
+	sameDest := dest == ""
+	if dest != "" {
+		same, _ := sameFile(dest, u.opt.Exe)
+		sameDest = same
 	}
-	keep = true // staged 已经被移到 exe 的位置
-	if err := u.opt.Handover(ctx, ver); err != nil {
-		if rerr := Revert(u.opt.Exe, backup); rerr != nil {
-			err = fmt.Errorf("%v；还原程序文件失败：%v", err, rerr)
+	if sameDest {
+		backup, err := Swap(u.opt.Exe, staged)
+		if err != nil {
+			u.set(func(s *Status) { s.State, s.Error = StateFailed, err.Error() })
+			return res, err
 		}
-		u.set(func(s *Status) { s.State, s.Error = StateFailed, err.Error() })
-		return res, err
+		keep = true // staged 已经被移到 exe 的位置
+		if err := u.opt.Handover(ctx, ver); err != nil {
+			if rerr := Revert(u.opt.Exe, backup); rerr != nil {
+				err = fmt.Errorf("%v；还原程序文件失败：%v", err, rerr)
+			}
+			u.set(func(s *Status) { s.State, s.Error = StateFailed, err.Error() })
+			return res, err
+		}
+	} else {
+		if err := installDest(staged, dest); err != nil {
+			u.set(func(s *Status) { s.State, s.Error = StateFailed, err.Error() })
+			return res, err
+		}
+		if err := u.opt.Handover(ctx, ver); err != nil {
+			u.set(func(s *Status) { s.State, s.Error = StateFailed, err.Error() })
+			return res, err
+		}
 	}
 	u.set(func(s *Status) { s.State = StateDone })
 	return res, nil
@@ -129,6 +157,39 @@ func localVersion(ctx context.Context, exe string) (string, error) {
 		return "", fmt.Errorf("要换上的程序没有报出可用的版本号：%q", v)
 	}
 	return v, nil
+}
+
+func installDest(src, dest string) error {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return err
+	}
+	if same, _ := sameFile(src, dest); same {
+		return nil
+	}
+	// Windows 不能把文件 rename 到已存在的目标上。Dest 常常已有旧的 cursor-inner.exe，
+	// 先把旧文件改名为 .old，再把 staged 放进去（moveInto 可跨卷复制）。
+	if _, err := os.Stat(dest); err == nil {
+		backup := dest + ".old"
+		if _, err := os.Stat(backup); err == nil {
+			if err := os.Remove(backup); err != nil {
+				backup = fmt.Sprintf("%s.old-%d", dest, time.Now().UnixNano())
+			}
+		}
+		if err := os.Rename(dest, backup); err != nil {
+			return fmt.Errorf("备份目标程序失败：%w", err)
+		}
+		if err := moveInto(src, dest); err != nil {
+			if rerr := os.Rename(backup, dest); rerr != nil {
+				return fmt.Errorf("放置新版本失败（%v），且还原目标也失败：%w", err, rerr)
+			}
+			return fmt.Errorf("放置新版本失败：%w", err)
+		}
+		return nil
+	}
+	if err := moveInto(src, dest); err != nil {
+		return err
+	}
+	return nil
 }
 
 func copyHashed(src, dst string) (string, error) {

@@ -11,6 +11,12 @@ const (
 	interruptedTurn = "Operation interrupted."
 )
 
+// IsInterruptedToolResult reports whether m is the synthetic placeholder added
+// by CloseDanglingWith when a turn ended before a tool call returned a result.
+func IsInterruptedToolResult(m Message) bool {
+	return m.Role == "tool" && m.IsError && m.Content == interruptedTool
+}
+
 // CloseReason is the assistant line written into the checkpoint when a turn ends
 // with dangling tools or a trailing user. Cursor redraws from the checkpoint, so
 // this text is the UI ending: cancel -> 已停止, upstream error -> Explain(err).

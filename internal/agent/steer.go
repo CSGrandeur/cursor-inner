@@ -339,8 +339,8 @@ func (s *Session) checkpoint(send Emit, conversation, system string, messages []
 	}
 	window := s.Model.ContextWindow
 	var prevBlobs map[string][]byte
-	if s.history != nil {
-		prevBlobs = s.history.Blobs()
+	if s.history != nil && s.baseState != nil {
+		prevBlobs = s.history.StateBlobs(s.baseState)
 	}
 	catalog := s.catalogFor(mode)
 	mcpNames := mcpNameSet(s.mcp)
@@ -375,7 +375,10 @@ func (s *Session) checkpoint(send Emit, conversation, system string, messages []
 	if err := s.history.SaveState(conversation, built.State); err != nil {
 		return err
 	}
+	if err := send(&cursorpb.AgentServerMessage{Message: &cursorpb.AgentServerMessage_ConversationCheckpointUpdate{ConversationCheckpointUpdate: built.State}}); err != nil {
+		return err
+	}
 	s.markExecApplied(messages)
 	s.baseState = built.State
-	return send(&cursorpb.AgentServerMessage{Message: &cursorpb.AgentServerMessage_ConversationCheckpointUpdate{ConversationCheckpointUpdate: built.State}})
+	return nil
 }

@@ -333,3 +333,68 @@ func TestSuccessorWaitConfirmed(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDirResetPreservesSuccession(t *testing.T) {
+	data := t.TempDir()
+	d := HandoverDir(data)
+	if err := os.MkdirAll(string(d), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	prior := Succession{FromPID: 42256, ToPID: os.Getpid()}
+	if err := writeJSON(d.path("succession.json"), prior); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(d.path("plan.json"), []byte(`{"token":"old"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.reset(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(d.path("plan.json")); !os.IsNotExist(err) {
+		t.Fatal("reset must still clear in-flight handover files")
+	}
+	if !HandedOver(data, 42256) {
+		t.Fatal("reset must not drop the previous succession record while the successor is alive")
+	}
+}
+
+func TestFailedHandoverKeepsPriorSuccession(t *testing.T) {
+	data := t.TempDir()
+	d := HandoverDir(data)
+	if err := os.MkdirAll(string(d), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	prior := Succession{FromPID: 42256, ToPID: os.Getpid()}
+	if err := writeJSON(d.path("succession.json"), prior); err != nil {
+		t.Fatal(err)
+	}
+	old := &server{name: "old", addr: "127.0.0.1:0"}
+	if err := old.listen(); err != nil {
+		t.Fatal(err)
+	}
+	defer old.Release()
+	c := &Coordinator{
+		Dir:          d,
+		Spawn:        func(Plan) error { return nil },
+		Res:          old,
+		ReadyTimeout: 200 * time.Millisecond,
+		OKTimeout:    200 * time.Millisecond,
+	}
+	_, err := c.Run(context.Background(), Plan{Token: "t2", FromPID: os.Getpid(), FromVersion: "v1", ToVersion: "v2", MitmAddr: old.addr, TakeoverActive: true})
+	if err == nil {
+		t.Fatal("want failed handover")
+	}
+	if !HandedOver(data, 42256) {
+		t.Fatal("a failed follow-up handover must not drop the previous succession; the draining process watchdog would otherwise unmark takeover")
+	}
+	var got Succession
+	if err := readJSON(d.path("succession.json"), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.FromPID != prior.FromPID || got.ToPID != prior.ToPID {
+		t.Fatalf("succession mutated: %+v", got)
+	}
+	if got, err := ask(old.addr); err != nil || got != "old" {
+		t.Fatalf("old must keep serving after the failed follow-up: %q %v", got, err)
+	}
+}

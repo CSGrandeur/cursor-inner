@@ -197,12 +197,81 @@ func (h *History) Load(conversation string) []provider.Message {
 	if state == nil {
 		return nil
 	}
-	messages, err := restoreMessages(state, h.Blobs())
+	messages, err := restoreMessages(state, h.RootBlobs(state))
 	if err != nil {
 		slog.Error("对话历史无法读取", "conversation", conversation, "error", err)
 		return nil
 	}
 	return messages
+}
+
+// RootBlobs 只读取 state.RootPromptMessagesJson 引用的 blob。
+func (h *History) RootBlobs(state *cursorpb.ConversationStateStructure) map[string][]byte {
+	out := map[string][]byte{}
+	if h == nil || state == nil {
+		return out
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	dir := filepath.Join(h.dir, "blobs")
+	for _, id := range state.GetRootPromptMessagesJson() {
+		if len(id) == 0 {
+			continue
+		}
+		key := string(id)
+		if _, ok := out[key]; ok {
+			continue
+		}
+		if data, err := os.ReadFile(filepath.Join(dir, hex.EncodeToString(id))); err == nil {
+			out[key] = data
+		}
+	}
+	return out
+}
+
+// StateBlobs 只读取单个会话状态引用的根消息、轮次结构与步骤 blob，避免全量遍历整个 blobs 目录
+// （长期使用后 blobs 目录可达十数万文件，全量扫描会导致启动自愈、回合恢复和保存检查点耗时数十秒甚至健康检查超时）。
+func (h *History) StateBlobs(state *cursorpb.ConversationStateStructure) map[string][]byte {
+	out := map[string][]byte{}
+	if h == nil || state == nil {
+		return out
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	dir := filepath.Join(h.dir, "blobs")
+	load := func(id []byte) ([]byte, bool) {
+		if len(id) == 0 {
+			return nil, false
+		}
+		key := string(id)
+		if data, ok := out[key]; ok {
+			return data, true
+		}
+		data, err := os.ReadFile(filepath.Join(dir, hex.EncodeToString(id)))
+		if err != nil {
+			return nil, false
+		}
+		out[key] = data
+		return data, true
+	}
+	for _, id := range state.GetRootPromptMessagesJson() {
+		load(id)
+	}
+	for _, id := range state.GetTurns() {
+		data, ok := load(id)
+		if !ok {
+			continue
+		}
+		var turn cursorpb.ConversationTurnStructure
+		if proto.Unmarshal(data, &turn) != nil || turn.GetAgentConversationTurn() == nil {
+			continue
+		}
+		load(turn.GetAgentConversationTurn().GetUserMessage())
+		for _, step := range turn.GetAgentConversationTurn().GetSteps() {
+			load(step)
+		}
+	}
+	return out
 }
 
 func (h *History) Blobs() map[string][]byte {
@@ -243,7 +312,7 @@ func (h *History) Save(conversation string, messages []provider.Message) error {
 		return nil
 	}
 	prev := h.LoadState(conversation)
-	built, err := writeCheckpoint("", "", messages, 0, 0, 0, "", 0, nil, prev, h.Blobs(), nil, nil)
+	built, err := writeCheckpoint("", "", messages, 0, 0, 0, "", 0, nil, prev, h.StateBlobs(prev), nil, nil)
 	if err != nil {
 		return err
 	}

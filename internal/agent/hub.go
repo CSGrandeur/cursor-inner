@@ -137,7 +137,15 @@ func (h *Hub) applyLocked(requestID string, msg *cursorpb.AgentClientMessage) (R
 			}
 		}
 		if s.session == nil && route.ModelID != "" {
-			s.session = h.pendingExecutionSessionLocked(m.RunRequest)
+			if explicitUserAction(m.RunRequest.GetAction()) {
+				if h.lookup != nil {
+					if _, ok := h.lookup(route.ModelID); ok {
+						h.retirePendingExecForUserActionLocked(m.RunRequest)
+					}
+				}
+			} else {
+				s.session = h.pendingExecutionSessionLocked(m.RunRequest)
+			}
 		}
 		// 模型可能不在这条 run 的第一条消息里。先到的消息认不出，不能让后面带自定义模型的消息改走官方。
 		if s.session == nil && route.ModelID != "" && h.lookup != nil {
@@ -305,6 +313,16 @@ func (h *Hub) Done(requestID string) {
 // 只有这种请求才按会话去认领已经答完的 run；带用户消息的必须当成新的一轮。
 func resumeOnly(action *cursorpb.ConversationAction) bool {
 	return action.GetResumeAction() != nil || action.GetGoalContinuationAction() != nil
+}
+
+// explicitUserAction 表示用户在查看编辑器后主动发起了新的一轮指令或计划。
+func explicitUserAction(action *cursorpb.ConversationAction) bool {
+	if action == nil {
+		return false
+	}
+	return action.GetUserMessageAction() != nil ||
+		action.GetStartPlanAction() != nil ||
+		action.GetExecutePlanAction() != nil
 }
 
 // Finished 报告 requestID 是不是本机已经答完的一条 run。

@@ -87,12 +87,29 @@ type Options struct {
 type Updater struct {
 	opt Options
 
-	mu       sync.Mutex
-	st       Status
-	results  []sourceResult
-	best     int
-	running  bool
-	watchers map[*Watch]struct{}
+	mu        sync.Mutex
+	st        Status
+	results   []sourceResult
+	best      int
+	running   bool
+	watchers  map[*Watch]struct{}
+	launchExe string // 交接时若非空则启动该路径，而不是 Options.Exe
+}
+
+// LaunchPath 是本次交接要启动的程序路径；空表示仍启动 Options.Exe。
+func (u *Updater) LaunchPath() string {
+	if u == nil {
+		return ""
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.launchExe
+}
+
+func (u *Updater) setLaunchPath(p string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.launchExe = p
 }
 
 func New(opt Options) *Updater {

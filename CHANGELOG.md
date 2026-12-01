@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-01
+
+### Changed
+
+- Official-only proxy scope now also covers `gvt1.com`, so Google download and redirector hosts used by Antigravity and related clients go through the configured proxy instead of being treated as non-official.
+- Settings and README now note that HTTP proxies cannot intercept STUN/TURN on port 3478. Those sessions fail or WebRTC is unavailable unless you turn on official-only TUN; TUN remains off by default.
+
+### Fixed
+
+- Custom-model turns with large or compacted tool outputs no longer leave stale pending-execution state behind after finishing, preventing idle chat resumes from unexpectedly continuing the turn, repeating `(Paused: an editor execution has no confirmed terminal result...)`, or blocking follow-up messages and model switches in that conversation.
+- Loading and checkpointing local conversation history now reads only the blobs referenced by that conversation instead of scanning the entire blob directory, avoiding multi-second turn and startup delays on large history stores.
+- A second local update that starts while the previous process is still draining no longer clears the handover record, so a failed follow-up attempt does not drop takeover or close Cursor.
+
 ## [0.7.1] - 2026-11-20
 
 ### Fixed
@@ -695,7 +708,8 @@ First public release.
 - On Windows, launching from Explorer, the Start menu or at login opens a classic console window so the taskbar shows the cursor-inner icon.
 - One-line installers: `install.sh` for macOS and Linux, `install.ps1` for Windows, both verifying SHA-256 checksums.
 
-[Unreleased]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/CSGrandeur/cursor-inner/compare/v0.6.5...v0.7.0
 [0.6.5]: https://github.com/CSGrandeur/cursor-inner/compare/v0.6.4...v0.6.5

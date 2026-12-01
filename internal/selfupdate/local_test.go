@@ -142,3 +142,85 @@ func TestApplyLocalStillWaitsWithoutInterrupt(t *testing.T) {
 		t.Fatal("want idle wait error")
 	}
 }
+
+func TestApplyLocalDestInstallsWithoutReplacingRunningExe(t *testing.T) {
+	dir := t.TempDir()
+	exe := fakeExe(t, dir, "running", "v1.0.0")
+	src := fakeExe(t, dir, "new", "v1.0.1-dev")
+	dest := filepath.Join(dir, "stable", "cursor-inner.exe")
+	var got string
+	var u *Updater
+	u = New(Options{Version: "v1.0.0", Exe: exe, DataDir: dir, Handover: func(_ context.Context, to string) error {
+		got = to
+		if u.LaunchPath() != dest {
+			t.Fatalf("LaunchPath %q want %q", u.LaunchPath(), dest)
+		}
+		return nil
+	}})
+	if _, err := u.ApplyLocalOpts(context.Background(), src, LocalOptions{Dest: dest}); err != nil {
+		t.Fatal(err)
+	}
+	if got != "v1.0.1-dev" {
+		t.Fatalf("handover version %q", got)
+	}
+	old, _ := os.ReadFile(exe)
+	neu, _ := os.ReadFile(src)
+	if string(old) == string(neu) {
+		t.Fatal("running exe must stay in place when dest differs")
+	}
+	installed, _ := os.ReadFile(dest)
+	if string(installed) != string(neu) {
+		t.Fatal("dest not installed")
+	}
+	if u.LaunchPath() != "" {
+		t.Fatalf("LaunchPath leftover %q", u.LaunchPath())
+	}
+}
+
+func TestApplyLocalDestFailedHandoverLeavesRunningExe(t *testing.T) {
+	dir := t.TempDir()
+	exe := fakeExe(t, dir, "running", "v1.0.0")
+	src := fakeExe(t, dir, "new", "v1.0.1-dev")
+	dest := filepath.Join(dir, "stable", "cursor-inner.exe")
+	u := New(Options{Version: "v1.0.0", Exe: exe, DataDir: dir, Handover: func(context.Context, string) error {
+		return errors.New("health check failed")
+	}})
+	if _, err := u.ApplyLocalOpts(context.Background(), src, LocalOptions{Dest: dest}); err == nil {
+		t.Fatal("want error")
+	}
+	old, _ := os.ReadFile(exe)
+	neu, _ := os.ReadFile(src)
+	if string(old) == string(neu) {
+		t.Fatal("running exe must not be swapped")
+	}
+	if _, err := os.Stat(dest); err != nil {
+		t.Fatal("dest should remain after failed handover so it can be retried")
+	}
+}
+
+func TestApplyLocalDestReplacesExistingDest(t *testing.T) {
+	dir := t.TempDir()
+	exe := fakeExe(t, dir, "running", "v1.0.0")
+	src := fakeExe(t, dir, "new", "v1.0.1-dev")
+	destDir := filepath.Join(dir, "stable")
+	if err := os.MkdirAll(destDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(destDir, "cursor-inner.exe")
+	if err := os.WriteFile(dest, []byte("old stable"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	u := New(Options{Version: "v1.0.0", Exe: exe, DataDir: dir, Handover: func(context.Context, string) error { return nil }})
+	if _, err := u.ApplyLocalOpts(context.Background(), src, LocalOptions{Dest: dest}); err != nil {
+		t.Fatal(err)
+	}
+	old, _ := os.ReadFile(exe)
+	neu, _ := os.ReadFile(src)
+	if string(old) == string(neu) {
+		t.Fatal("running exe must stay in place when dest differs")
+	}
+	installed, _ := os.ReadFile(dest)
+	if string(installed) != string(neu) {
+		t.Fatal("existing dest was not replaced")
+	}
+}

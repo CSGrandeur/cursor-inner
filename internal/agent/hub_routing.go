@@ -38,7 +38,7 @@ func (h *Hub) applyOriginalLocked(id, original string, msg *cursorpb.AgentClient
 	}
 	if run := msg.GetRunRequest(); run != nil {
 		// A new user turn is not a replay of the old run, even with an original header.
-		if current == nil && (target == nil || !target.decided) && run.GetAction().GetUserMessageAction() == nil {
+		if current == nil && (target == nil || !target.decided) && !explicitUserAction(run.GetAction()) {
 			if f := h.finished[original]; f != nil {
 				source = f.session
 			}

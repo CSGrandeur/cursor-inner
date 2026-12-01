@@ -191,6 +191,15 @@ func newUpdateGlue(version, dir string, debug bool, store *config.Store, life *t
 	return g
 }
 
+func (g *updateGlue) successorPath() string {
+	if g.updater != nil {
+		if p := g.updater.LaunchPath(); p != "" {
+			return p
+		}
+	}
+	return g.exe
+}
+
 func (g *updateGlue) handover(ctx context.Context, to string) error {
 	snap := g.life.Snapshot()
 	plan := selfupdate.Plan{
@@ -222,7 +231,7 @@ func (g *updateGlue) handover(ctx context.Context, to string) error {
 			if hidden {
 				args = append(args, "--background")
 			}
-			return spawnDetached(g.exe, hidden, args...)
+			return spawnDetached(g.successorPath(), hidden, args...)
 		},
 		Kill:         selfupdate.KillProcess,
 		Alive:        selfupdate.ProcessAlive,
