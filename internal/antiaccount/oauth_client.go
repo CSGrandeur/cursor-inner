@@ -3,14 +3,18 @@ package antiaccount
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"strconv"
 	"strings"
 
 	"cursor-inner/internal/fsutil"
@@ -42,6 +46,8 @@ type oauthClient struct {
 type cachedOAuthClient struct {
 	ClientID   string `json:"client_id"`
 	ClientCred string `json:"client_cred"`
+	HubVersion string `json:"hub_version,omitempty"`
+	HubCL      string `json:"hub_cl,omitempty"`
 	AsarPath   string `json:"asar_path,omitempty"`
 	AsarSize   int64  `json:"asar_size,omitempty"`
 	AsarMtime  int64  `json:"asar_mtime,omitempty"`
@@ -258,7 +264,7 @@ func (m *Manager) resolveOAuthClient(ctx context.Context, client *http.Client) (
 		)
 	}
 
-	creds, err := scanLanguageServerCreds(lsPath)
+	creds, hubCL, err := scanLanguageServerCredsAndCL(lsPath)
 	if err != nil {
 		return resolvedOAuth{}, err
 	}
@@ -274,11 +280,14 @@ func (m *Manager) resolveOAuthClient(ctx context.Context, client *http.Client) (
 		return resolvedOAuth{}, err
 	}
 
+	hubVer := extractAsarPackageVersion(asarPath)
 	lsInfo, err := os.Stat(lsPath)
 	if err == nil && envID == "" {
 		m.storeCachedOAuth(&cachedOAuthClient{
 			ClientID:   clientID,
 			ClientCred: matchedCred,
+			HubVersion: hubVer,
+			HubCL:      hubCL,
 			AsarPath:   asarPath,
 			AsarSize:   asarSize,
 			AsarMtime:  asarMtime,
@@ -488,18 +497,25 @@ func findLanguageServerInDir(dir string) string {
 }
 
 func scanLanguageServerCreds(path string) ([]string, error) {
+	creds, _, err := scanLanguageServerCredsAndCL(path)
+	return creds, err
+}
+
+func scanLanguageServerCredsAndCL(path string) ([]string, string, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer f.Close()
 
 	var (
 		primary     []string
 		delim       []string
+		hubCL       string
 		seenPrimary = make(map[string]bool)
 		seenDelim   = make(map[string]bool)
 	)
+	clNeedle := []byte("changelist ")
 	buf := make([]byte, credOverlap+credChunkSize)
 	carry := 0
 
@@ -524,6 +540,9 @@ func scanLanguageServerCreds(path string) ([]string, error) {
 					delim = append(delim, s)
 				}
 			}
+			if hubCL == "" {
+				hubCL = findChangelistDigits(data, clNeedle)
+			}
 			if len(data) > credOverlap {
 				copy(buf[:credOverlap], data[len(data)-credOverlap:])
 				carry = credOverlap
@@ -535,13 +554,181 @@ func scanLanguageServerCreds(path string) ([]string, error) {
 			break
 		}
 		if rerr != nil {
-			return nil, rerr
+			return nil, "", rerr
 		}
 	}
 	if len(primary) > 0 {
-		return primary, nil
+		return primary, hubCL, nil
 	}
-	return delim, nil
+	return delim, hubCL, nil
+}
+
+func findChangelistDigits(data, needle []byte) string {
+	for off := 0; off < len(data); {
+		idx := bytes.Index(data[off:], needle)
+		if idx < 0 {
+			return ""
+		}
+		start := off + idx + len(needle)
+		end := start
+		for end < len(data) && data[end] >= '0' && data[end] <= '9' && end-start <= 13 {
+			end++
+		}
+		if n := end - start; n >= 8 && n <= 12 {
+			return string(data[start:end])
+		}
+		off = start
+	}
+	return ""
+}
+
+// extractAsarPackageVersion 从 app.asar 头部索引直接读取 package.json 的版本号（仅接受 2.Y.Z Hub 版本线）。
+func extractAsarPackageVersion(asarPath string) string {
+	if strings.TrimSpace(asarPath) == "" {
+		return ""
+	}
+	f, err := os.Open(asarPath)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+
+	var pre [16]byte
+	if _, err := io.ReadFull(f, pre[:]); err != nil {
+		return ""
+	}
+	headerDataSize := binary.LittleEndian.Uint32(pre[4:8])
+	headerJSONLen := binary.LittleEndian.Uint32(pre[12:16])
+	if headerJSONLen == 0 || headerJSONLen > 8<<20 || headerDataSize < headerJSONLen {
+		return ""
+	}
+	hdrRaw := make([]byte, headerJSONLen)
+	if _, err := io.ReadFull(f, hdrRaw); err != nil {
+		return ""
+	}
+	hdrRaw = bytes.TrimRight(hdrRaw, "\x00")
+	var hdr struct {
+		Files map[string]struct {
+			Offset string `json:"offset"`
+			Size   int    `json:"size"`
+		} `json:"files"`
+	}
+	if json.Unmarshal(hdrRaw, &hdr) != nil {
+		return ""
+	}
+	pkg, ok := hdr.Files["package.json"]
+	if !ok || pkg.Size <= 0 || pkg.Size > 256<<10 {
+		return ""
+	}
+	off, err := strconv.ParseInt(pkg.Offset, 10, 64)
+	if err != nil || off < 0 {
+		return ""
+	}
+	if _, err := f.Seek(8+int64(headerDataSize)+off, io.SeekStart); err != nil {
+		return ""
+	}
+	pkgRaw := make([]byte, pkg.Size)
+	if _, err := io.ReadFull(f, pkgRaw); err != nil {
+		return ""
+	}
+	var meta struct {
+		Version string `json:"version"`
+	}
+	if json.Unmarshal(pkgRaw, &meta) != nil {
+		return ""
+	}
+	ver := strings.TrimSpace(meta.Version)
+	if isValidHub2Version(ver) {
+		return ver
+	}
+	return ""
+}
+
+func isValidHub2Version(v string) bool {
+	parts := strings.Split(v, ".")
+	if len(parts) != 3 || parts[0] != "2" {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" {
+			return false
+		}
+		for i := 0; i < len(p); i++ {
+			if p[i] < '0' || p[i] > '9' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func isValidHubCL(cl string) bool {
+	if len(cl) < 8 || len(cl) > 12 {
+		return false
+	}
+	for i := 0; i < len(cl); i++ {
+		if cl[i] < '0' || cl[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// hubUserAgent 返回与本机已安装反重力同源匹配的 User-Agent（不走网络）；
+// 只有当 2.x 版本号与二进制 CL 同时探测成功时才拼装动态指纹，否则回退已验证的成对基准指纹。
+func (m *Manager) hubUserAgent() string {
+	if c := m.loadValidCachedOAuth(false); c != nil {
+		if isValidHub2Version(c.HubVersion) && isValidHubCL(c.HubCL) {
+			return fmt.Sprintf("antigravity/hub/%s (aidev_client; os_type=%s; arch=%s; cl=%s)", c.HubVersion, runtime.GOOS, runtime.GOARCH, c.HubCL)
+		}
+		if c.AsarPath != "" && c.LSPath != "" && c.HubVersion == "" && c.HubCL == "" {
+			ver := extractAsarPackageVersion(c.AsarPath)
+			_, cl, _ := scanLanguageServerCredsAndCL(c.LSPath)
+			if isValidHub2Version(ver) && isValidHubCL(cl) {
+				c.HubVersion = ver
+				c.HubCL = cl
+				m.storeCachedOAuth(c)
+				return fmt.Sprintf("antigravity/hub/%s (aidev_client; os_type=%s; arch=%s; cl=%s)", ver, runtime.GOOS, runtime.GOARCH, cl)
+			}
+		}
+	}
+
+	m.mu.Lock()
+	probed := m.hubUAProbed
+	cachedUA := m.hubUACached
+	m.mu.Unlock()
+	if probed {
+		if cachedUA != "" {
+			return cachedUA
+		}
+		return defaultHubUserAgent
+	}
+
+	var built string
+	for _, resDir := range m.resourcesDirs() {
+		ver := extractAsarPackageVersion(filepath.Join(resDir, "app.asar"))
+		if !isValidHub2Version(ver) {
+			continue
+		}
+		lsPath := findLanguageServer(resDir)
+		if lsPath == "" {
+			continue
+		}
+		_, cl, err := scanLanguageServerCredsAndCL(lsPath)
+		if err == nil && isValidHubCL(cl) {
+			built = fmt.Sprintf("antigravity/hub/%s (aidev_client; os_type=%s; arch=%s; cl=%s)", ver, runtime.GOOS, runtime.GOARCH, cl)
+			break
+		}
+	}
+
+	m.mu.Lock()
+	m.hubUAProbed = true
+	m.hubUACached = built
+	m.mu.Unlock()
+	if built != "" {
+		return built
+	}
+	return defaultHubUserAgent
 }
 
 func matchClientCred(ctx context.Context, client *http.Client, clientID string, creds []string) (string, error) {

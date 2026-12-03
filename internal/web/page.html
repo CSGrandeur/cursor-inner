@@ -296,13 +296,7 @@
   }
   .anti-item + .anti-item { border-top: 1px solid var(--line); }
   .anti-item:hover { background: var(--raise); }
-  .anti-item.is-current {
-    box-shadow: inset 2.5px 0 0 var(--good);
-    background: linear-gradient(90deg, var(--good-soft), transparent 45%);
-  }
-  .anti-item.is-current:hover {
-    background: linear-gradient(90deg, var(--good-soft), var(--raise) 55%);
-  }
+  .anti-item.is-current button.anti-email { font-weight: 600; }
   .anti-who { display: flex; align-items: center; gap: 5px; min-width: 0; }
   button.anti-email {
     min-width: 0; max-width: 100%; height: auto; padding: 1px 4px; margin-left: -4px;
@@ -346,8 +340,6 @@
   .anti-q-msg.bad { color: var(--bad); }
   .anti-ops { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex: none; }
   .anti-ops button.sm { padding: 0 8px; }
-  .anti-ops button.switch-ready { border-color: color-mix(in srgb, var(--signal) 42%, var(--line-strong)); }
-  .anti-ops button.switch-ready:hover { border-color: var(--signal); color: var(--signal); background: var(--signal-soft); }
   .tail {
     display: flex; align-items: center; justify-content: flex-end; gap: 6px;
     min-height: 24px; padding-top: 2px;
@@ -1309,6 +1301,7 @@ const MESSAGES = {
     antiAdd: "添加", antiPaste: "粘贴", antiImportCurrent: "导入当前", antiRefreshAll: "刷新全部", antiExport: "导出", antiImportToken: "导入", antiImportJSON: "导入 JSON", antiToken: "refresh token", antiTokenPh: "粘贴 refresh token（1// 开头或 JSON）", antiCancel: "取消", antiLoginWait: "在浏览器里完成授权。这个链接也可以复制。",
     antiSwitch: "切换", antiRefresh: "刷新", antiRemove: "删除",
     antiSwitchTitle: "切换反重力账号", antiSwitchAsk: "切换到 {email}？正在运行的反重力会关闭并按当前接管设置重新打开。",
+    antiRapidSwitchWarn: "距离上次切号不足 90 秒，高频切换容易触发官方风控。", antiSameCurrentWarn: "这个账号已经是当前登录账号，通常无需重复切换。",
     antiRemoveTitle: "删除账号", antiRemoveAsk: "确定删除 {email}？只会从这里的列表移除，不影响反重力当前的登录状态。",
     antiExportTitle: "导出备份", antiExportAsk: "导出文件包含所有账号的 refresh token。请只保存在本机，不要发送给他人。",
     antiSwitching: "正在切换账号并重启反重力…", antiForbiddenTag: "403 受限", antiForbiddenHint: "账号受限 (403)，无法获取配额", antiExpiredTag: "需重登", antiExpiredHint: "凭据已失效，请重新添加", antiQuotaResetAt: "重置时间：{time}", antiCopyEmailTip: "点击复制邮箱",
@@ -1398,6 +1391,7 @@ const MESSAGES = {
     antiAdd: "Add", antiPaste: "Paste", antiImportCurrent: "Import current", antiRefreshAll: "Refresh all", antiExport: "Export", antiImportToken: "Import", antiImportJSON: "Import JSON", antiToken: "refresh token", antiTokenPh: "Paste refresh token (1// or JSON)", antiCancel: "Cancel", antiLoginWait: "Finish signing in in the browser. You can also copy this link.",
     antiSwitch: "Switch", antiRefresh: "Refresh", antiRemove: "Remove",
     antiSwitchTitle: "Switch Antigravity account", antiSwitchAsk: "Switch to {email}? A running Antigravity will close and open again.",
+    antiRapidSwitchWarn: "You switched accounts less than 90 seconds ago; frequent switching may trigger anti-abuse checks.", antiSameCurrentWarn: "This account is already active; re-switching is usually unnecessary.",
     antiRemoveTitle: "Remove account", antiRemoveAsk: "Remove {email}? This only deletes it from the list here. Antigravity stays signed in.",
     antiExportTitle: "Export backup", antiExportAsk: "The export file contains refresh tokens for your accounts. Keep it on this computer and do not send it to anyone.",
     antiSwitching: "Switching account and restarting Antigravity…", antiForbiddenTag: "403", antiForbiddenHint: "Account restricted (403); quota unavailable", antiExpiredTag: "Expired", antiExpiredHint: "Grant expired; add account again", antiQuotaResetAt: "Resets at: {time}", antiCopyEmailTip: "Click to copy email",
@@ -2970,14 +2964,15 @@ const ACCT_APPS = {
   }
 };
 const acctUI = {
-  cursor: { pasteOpen: false, loginOn: false, authUrl: "", tokenDraft: "", timer: 0 },
-  antigravity: { pasteOpen: false, loginOn: false, authUrl: "", tokenDraft: "", timer: 0 }
+  cursor: { pasteOpen: false, loginOn: false, authUrl: "", tokenDraft: "", timer: 0, lastSwitchAt: 0 },
+  antigravity: { pasteOpen: false, loginOn: false, authUrl: "", tokenDraft: "", timer: 0, lastSwitchAt: 0 }
 };
 let activeAcctApp = "";
 let acctUserPinned = false;
 let lastOrderFirst = "";
 let lastRenderedApp = "";
 let antiBusyCount = 0;
+const antiBusyRowKeys = new Set();
 let lastAntiRenderKey = "";
 
 function normalizeAcctOrder(order) {
@@ -3106,23 +3101,38 @@ function askAntiConfirm(title, lead, okLabel, isDanger) {
   });
 }
 
-async function withAntiBusy(button, fn) {
+// actAcct 保证按钮转圈与忙碌计数先恢复到 0，再立即重绘返回的新状态，
+// 避免 renderAccounts 因 antiBusyCount > 0 跳过更新导致点击刷新后界面不立即变化。
+async function actAcct(button, rowKey, work) {
   antiBusyCount++;
+  if (rowKey) antiBusyRowKeys.add(rowKey);
   if (button) {
     button.classList.add("testing");
     button.setAttribute("aria-busy", "true");
     button.disabled = true;
   }
+  let state = null;
+  let caught = null;
   try {
-    return await fn();
+    state = await work();
+  } catch (err) {
+    caught = err;
   } finally {
     antiBusyCount = Math.max(0, antiBusyCount - 1);
+    if (rowKey) antiBusyRowKeys.delete(rowKey);
     if (button) {
       button.classList.remove("testing");
       button.removeAttribute("aria-busy");
       button.disabled = false;
     }
   }
+  lastAntiRenderKey = "";
+  if (caught) {
+    showError(caught.message);
+    await load();
+    return;
+  }
+  if (state) render(state);
 }
 
 function syncAntiTokenEye() {
@@ -3214,8 +3224,8 @@ function renderAccounts(state) {
   meta.title = meta.textContent;
   document.querySelector("#acct-empty").hidden = accounts.length > 0 || !!errText;
 
-  const listKey = JSON.stringify({lang, app, accounts});
-  if ((antiBusyCount > 0 && app === lastRenderedApp) || listKey === lastAntiRenderKey) return;
+  const listKey = JSON.stringify({lang, app, accounts, busy: [...antiBusyRowKeys]});
+  if (listKey === lastAntiRenderKey) return;
   lastAntiRenderKey = listKey;
   lastRenderedApp = app;
 
@@ -3268,12 +3278,19 @@ function renderAccounts(state) {
 
     const ops = el("div", "anti-ops");
     for (const [key, action] of [["antiSwitch", "switch"], ["antiRefresh", "refresh"], ["antiRemove", "remove"]]) {
-      const button = el("button", "sm" + (action === "remove" ? " danger" : " test-btn") + (action === "switch" && !account.current ? " switch-ready" : ""), t(key));
+      const button = el("button", "sm" + (action === "remove" ? " danger" : " test-btn"), t(key));
       button.type = "button";
       button.dataset.anti = action;
       button.dataset.app = app;
       button.dataset.id = account.id;
       button.dataset.email = account.email;
+      if (action === "switch" && account.current) button.dataset.current = "1";
+      const opKey = action + ":" + app + ":" + account.id;
+      if (antiBusyRowKeys.has(opKey)) {
+        button.classList.add("testing");
+        button.setAttribute("aria-busy", "true");
+        button.disabled = true;
+      }
       ops.append(button);
     }
     item.append(who, quotas, ops);
@@ -3334,36 +3351,41 @@ document.querySelector("#anti-account-list").addEventListener("click", async (ev
   const app = button.dataset.app || acctApp();
   const spec = ACCT_APPS[app];
   if (!spec) return;
-  const id = encodeURIComponent(button.dataset.id);
+  const rawId = button.dataset.id;
+  const id = encodeURIComponent(rawId);
   const email = button.dataset.email || "";
+  const rowKey = button.dataset.anti + ":" + app + ":" + rawId;
   if (button.dataset.anti === "switch") {
-    if (!(await askAntiConfirm(t(spec.switchTitleKey), t(spec.switchAskKey, {email}), t("antiSwitch"), false))) return;
-    await withAntiBusy(button, () => act(async () => {
+    const ui = acctUI[app];
+    const extra = [];
+    if (button.dataset.current === "1") extra.push(t("antiSameCurrentWarn"));
+    if (ui && ui.lastSwitchAt > 0 && Date.now() - ui.lastSwitchAt < 90000) extra.push(t("antiRapidSwitchWarn"));
+    const lead = [t(spec.switchAskKey, {email}), ...extra].join(" ");
+    if (!(await askAntiConfirm(t(spec.switchTitleKey), lead, t("antiSwitch"), extra.length > 0))) return;
+    await actAcct(button, rowKey, async () => {
       toast(t(spec.switchingKey), "pending");
       const state = await send(spec.api + "/" + id + "/switch", {method: "POST"});
-      lastAntiRenderKey = "";
+      if (ui) ui.lastSwitchAt = Date.now();
       toast(t("antiSwitched", {email}), "ok");
       return state;
-    }));
+    });
     return;
   }
   if (button.dataset.anti === "remove") {
     if (!(await askAntiConfirm(t("antiRemoveTitle"), t(spec.removeAskKey, {email}), t("antiRemove"), true))) return;
-    await withAntiBusy(button, () => act(async () => {
+    await actAcct(button, rowKey, async () => {
       const state = await send(spec.api + "/" + id, {method: "DELETE"});
-      lastAntiRenderKey = "";
       toast(t("antiRemoved", {email}), "ok");
       return state;
-    }));
+    });
     return;
   }
   if (button.dataset.anti === "refresh") {
-    await withAntiBusy(button, () => act(async () => {
-      const view = await send(spec.api + "/" + id + "/refresh", {method: "POST"});
-      lastAntiRenderKey = "";
-      toast(t("antiRefreshed", {email: view.email || email}), "ok");
-      return await send("/api/state");
-    }));
+    await actAcct(button, rowKey, async () => {
+      const res = await send(spec.api + "/" + id + "/refresh", {method: "POST"});
+      toast(t("antiRefreshed", {email: res.email || email}), "ok");
+      return res.state || await send("/api/state");
+    });
   }
 });
 
@@ -3372,7 +3394,7 @@ document.querySelector("#anti-add").addEventListener("click", () => {
   const spec = ACCT_APPS[app];
   const ui = acctUI[app];
   const btn = document.querySelector("#anti-add");
-  void withAntiBusy(btn, () => act(async () => {
+  void actAcct(btn, "", async () => {
     const data = await send(spec.api + "/login", {method: "POST"});
     ui.loginOn = true;
     ui.authUrl = data.auth_url || "";
@@ -3383,7 +3405,7 @@ document.querySelector("#anti-add").addEventListener("click", () => {
     stopAcctLoginPoll(app);
     ui.timer = setInterval(() => void pollAcctLogin(app), 1500);
     return null;
-  }));
+  });
 });
 document.querySelector("#anti-auth-url").addEventListener("click", (ev) => {
   ev.target.select();
@@ -3446,7 +3468,7 @@ document.querySelector("#anti-import-token").addEventListener("click", () => {
   const ui = acctUI[app];
   const raw = document.querySelector("#anti-token").value.trim();
   const btn = document.querySelector("#anti-import-token");
-  void withAntiBusy(btn, () => act(async () => {
+  void actAcct(btn, "", async () => {
     const looksMultiOrJSON = raw.startsWith("{") || raw.startsWith("[") || (raw.match(/1\/\//g) || []).length > 1 || (app === "cursor" && /[\s,;]/.test(raw) && raw.split(/[\s,;]+/).filter(Boolean).length > 1);
     if (looksMultiOrJSON) {
       const data = await send(spec.api + "/import-json", {
@@ -3461,12 +3483,11 @@ document.querySelector("#anti-import-token").addEventListener("click", () => {
       const ok = results.filter((item) => item.ok).length;
       const bad = results.length - ok;
       const failed = results.find((item) => !item.ok);
-      lastAntiRenderKey = "";
       if (failed) showError(tr(failed.error) || t("antiImportJSONDone", {ok: String(ok), bad: String(bad)}));
       else toast(t("antiImportJSONDone", {ok: String(ok), bad: String(bad)}), "ok");
-      return await send("/api/state");
+      return data.state || await send("/api/state");
     }
-    const view = await send(spec.api + "/import", {
+    const res = await send(spec.api + "/import", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({refresh_token: raw}),
@@ -3474,10 +3495,9 @@ document.querySelector("#anti-import-token").addEventListener("click", () => {
     ui.tokenDraft = "";
     ui.pasteOpen = false;
     if (acctApp() === app) document.querySelector("#anti-token").value = "";
-    lastAntiRenderKey = "";
-    toast(t("antiImported", {email: view.email || ""}), "ok");
-    return await send("/api/state");
-  }));
+    toast(t("antiImported", {email: res.email || ""}), "ok");
+    return res.state || await send("/api/state");
+  });
 });
 document.querySelector("#anti-import-json").addEventListener("click", () => {
   document.querySelector("#anti-json-file").click();
@@ -3491,7 +3511,7 @@ document.querySelector("#anti-json-file").addEventListener("change", () => {
   const spec = ACCT_APPS[app];
   const ui = acctUI[app];
   const btn = document.querySelector("#anti-import-json");
-  void withAntiBusy(btn, () => act(async () => {
+  void actAcct(btn, "", async () => {
     const raw = await file.text();
     const data = await send(spec.api + "/import-json", {
       method: "POST",
@@ -3499,38 +3519,35 @@ document.querySelector("#anti-json-file").addEventListener("change", () => {
       body: raw,
     });
     ui.pasteOpen = false;
-    lastAntiRenderKey = "";
     const results = data.results || [];
     const ok = results.filter((item) => item.ok).length;
     const bad = results.length - ok;
     const failed = results.find((item) => !item.ok);
     if (failed) showError(tr(failed.error) || t("antiImportJSONDone", {ok: String(ok), bad: String(bad)}));
     else toast(t("antiImportJSONDone", {ok: String(ok), bad: String(bad)}), "ok");
-    return await send("/api/state");
-  }));
+    return data.state || await send("/api/state");
+  });
 });
 document.querySelector("#anti-import-current").addEventListener("click", () => {
   const app = acctApp();
   const spec = ACCT_APPS[app];
   const btn = document.querySelector("#anti-import-current");
-  void withAntiBusy(btn, () => act(async () => {
-    const view = await send(spec.api + "/import-current", {method: "POST"});
-    lastAntiRenderKey = "";
-    toast(t("antiImported", {email: view.email || ""}), "ok");
-    return await send("/api/state");
-  }));
+  void actAcct(btn, "", async () => {
+    const res = await send(spec.api + "/import-current", {method: "POST"});
+    toast(t("antiImported", {email: res.email || ""}), "ok");
+    return res.state || await send("/api/state");
+  });
 });
 document.querySelector("#anti-refresh-all").addEventListener("click", () => {
   const app = acctApp();
   const spec = ACCT_APPS[app];
   const btn = document.querySelector("#anti-refresh-all");
-  void withAntiBusy(btn, () => act(async () => {
+  void actAcct(btn, "", async () => {
     const res = await send(spec.api + "/refresh-all", {method: "POST"});
-    lastAntiRenderKey = "";
     if (res.bad > 0) showError(t("antiRefreshedAllPartial", {ok: String(res.ok), bad: String(res.bad), error: tr(res.error) || t("unknownError")}));
     else toast(t("antiRefreshedAll", {ok: String(res.ok)}), "ok");
     return res.state || await send("/api/state");
-  }));
+  });
 });
 document.querySelector("#anti-export").addEventListener("click", async () => {
   const app = acctApp();

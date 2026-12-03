@@ -3,6 +3,8 @@ package cursoraccount
 import (
 	"bytes"
 	"context"
+	crand "crypto/rand"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -20,8 +22,18 @@ import (
 
 const liveEmailTTL = 3 * time.Second
 
-// postStopSettle 给退出的 Cursor Electron / SQLite WAL 留出释放文件锁的时间；测试可调小。
-var postStopSettle = 250 * time.Millisecond
+// postStopSettle 给退出的 Cursor Electron / SQLite WAL 与网络长连接留出收尾释放时间；测试可调小。
+var postStopSettle = 1200 * time.Millisecond
+
+// batchItemGap 是批量刷新或导入时相邻账号间的串行抖动间隔，避免多账号同秒并发请求；测试可置零。
+var batchItemGap = defaultBatchItemGap
+
+func defaultBatchItemGap() time.Duration {
+	var b [2]byte
+	_, _ = crand.Read(b[:])
+	jitter := time.Duration(binary.LittleEndian.Uint16(b[:])%400) * time.Millisecond
+	return 600*time.Millisecond + jitter
+}
 
 // Manager 是 Cursor 账号管理的入口。凭据加解密与 state.vscdb 读写在本包内；
 // 结束与重启 Cursor 由 app 层注入（严格只杀 Cursor.exe，不带 /T 误杀 wsl.exe）。
@@ -31,6 +43,7 @@ type Manager struct {
 
 	mu       sync.Mutex
 	switchMu sync.Mutex
+	batchMu  sync.Mutex
 	flow     *loginFlow
 
 	liveMu     sync.Mutex
@@ -513,6 +526,7 @@ func (m *Manager) Refresh(ctx context.Context, id string) (View, error) {
 	if err := m.store.saveMetaQuota(id, prof.Email, prof.Name, prof.AuthID, prof.SignUpType, tok, prof.Quota, ""); err != nil {
 		return View{}, err
 	}
+	m.invalidateLiveCache()
 	updated, ok := m.store.get(id)
 	if !ok {
 		return viewOf(a, false), nil
@@ -521,48 +535,60 @@ func (m *Manager) Refresh(ctx context.Context, id string) (View, error) {
 }
 
 func (m *Manager) RefreshAll(ctx context.Context) (okCount, failCount int, firstErr error) {
+	m.batchMu.Lock()
+	defer m.batchMu.Unlock()
+
+	m.invalidateLiveCache()
 	accounts := m.store.List()
 	if len(accounts) == 0 {
 		return 0, 0, nil
 	}
-	const maxWorkers = 4
-	sem := make(chan struct{}, maxWorkers)
-	var (
-		wg sync.WaitGroup
-		mu sync.Mutex
-	)
-	for _, a := range accounts {
-		wg.Add(1)
-		go func(id string) {
-			defer wg.Done()
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-			case <-ctx.Done():
-				mu.Lock()
-				failCount++
-				if firstErr == nil {
-					firstErr = ctx.Err()
-				}
-				mu.Unlock()
-				return
-			}
-			if _, err := m.Refresh(ctx, id); err != nil {
-				mu.Lock()
-				failCount++
+	for i, a := range accounts {
+		if i > 0 {
+			if err := sleepWithContext(ctx, batchGapDuration()); err != nil {
+				failCount += len(accounts) - i
 				if firstErr == nil {
 					firstErr = err
 				}
-				mu.Unlock()
-				return
+				break
 			}
-			mu.Lock()
-			okCount++
-			mu.Unlock()
-		}(a.ID)
+		}
+		if _, err := m.Refresh(ctx, a.ID); err != nil {
+			failCount++
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		okCount++
 	}
-	wg.Wait()
 	return okCount, failCount, firstErr
+}
+
+func batchGapDuration() time.Duration {
+	if batchItemGap == nil {
+		return 0
+	}
+	return batchItemGap()
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+			return nil
+		}
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 // Switch 把 Cursor 切到指定账号：先确认目标凭据有效、关掉正在运行的 Cursor、
@@ -858,33 +884,29 @@ func parseImportEntries(raw []byte) ([]importEntry, error) {
 }
 
 func (m *Manager) ImportJSON(ctx context.Context, raw []byte) ([]ImportResult, error) {
+	m.batchMu.Lock()
+	defer m.batchMu.Unlock()
+
 	entries, err := parseImportEntries(raw)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]ImportResult, len(entries))
-	const maxWorkers = 4
-	sem := make(chan struct{}, maxWorkers)
-	var wg sync.WaitGroup
 	for i, e := range entries {
-		wg.Add(1)
-		go func(idx int, entry importEntry) {
-			defer wg.Done()
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-			case <-ctx.Done():
-				out[idx] = ImportResult{Email: entry.Email, OK: false, Error: i18n.Of(ctx.Err())}
-				return
+		if i > 0 {
+			if err := sleepWithContext(ctx, batchGapDuration()); err != nil {
+				for j := i; j < len(entries); j++ {
+					out[j] = ImportResult{Email: entries[j].Email, OK: false, Error: i18n.Of(err)}
+				}
+				break
 			}
-			v, ierr := m.importOne(ctx, entry.AccessToken, entry.RefreshToken, entry.Email, entry.Name)
-			if ierr != nil {
-				out[idx] = ImportResult{Email: entry.Email, OK: false, Error: i18n.Of(ierr)}
-				return
-			}
-			out[idx] = ImportResult{Email: v.Email, OK: true}
-		}(i, e)
+		}
+		v, ierr := m.importOne(ctx, e.AccessToken, e.RefreshToken, e.Email, e.Name)
+		if ierr != nil {
+			out[i] = ImportResult{Email: e.Email, OK: false, Error: i18n.Of(ierr)}
+			continue
+		}
+		out[i] = ImportResult{Email: v.Email, OK: true}
 	}
-	wg.Wait()
 	return out, nil
 }

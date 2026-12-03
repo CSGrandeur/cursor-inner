@@ -3,25 +3,42 @@ package antiaccount
 import (
 	"bytes"
 	"context"
+	crand "crypto/rand"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"cursor-inner/internal/config"
 	"cursor-inner/internal/dialer"
+	"cursor-inner/internal/fsutil"
 	"cursor-inner/internal/i18n"
 	"cursor-inner/internal/logx"
 )
 
 const liveEmailTTL = 3 * time.Second
 
-// postStopSettle 给已退出主进程的 Electron / WSL 语言服务留出收尾释放文件句柄的时间；测试可调小。
-var postStopSettle = 250 * time.Millisecond
+// postStopSettle 给已退出主进程的 Electron / WSL 语言服务留出收尾释放文件句柄并断开长连接的时间，
+// 避免旧账号尚未断连时新账号立即上线造成同机双号流量重叠；测试可调小。
+var postStopSettle = 2500 * time.Millisecond
+
+// batchItemGap 是批量刷新或批量导入时相邻账号之间的串行抖动间隔，避免同秒同 IP 多账号并发脉冲；测试可置零。
+var batchItemGap = defaultBatchItemGap
+
+func defaultBatchItemGap() time.Duration {
+	var b [2]byte
+	_, _ = crand.Read(b[:])
+	jitter := time.Duration(binary.LittleEndian.Uint16(b[:])%500) * time.Millisecond
+	return 700*time.Millisecond + jitter
+}
+
+type unauthCtxKey struct{}
 
 // Manager 是反重力账号管理的入口。凭据读写（state.vscdb、系统凭据库、文件与 WSL 回退）
 // 都在这里；结束与重启 IDE 由上层注入的 hooks 负责，接管参数不在本包处理。
@@ -31,7 +48,11 @@ type Manager struct {
 
 	mu       sync.Mutex
 	switchMu sync.Mutex
+	batchMu  sync.Mutex
 	flow     *loginFlow
+
+	hubUAProbed bool
+	hubUACached string
 
 	liveMu    sync.Mutex
 	liveEmail string
@@ -58,11 +79,18 @@ type Manager struct {
 }
 
 func NewManager(store *Store, proxy func() config.Proxy) *Manager {
-	return &Manager{
-		store:        store,
-		proxy:        proxy,
-		fetchQuotaFn: fetchQuota,
+	m := &Manager{
+		store: store,
+		proxy: proxy,
 	}
+	m.fetchQuotaFn = func(ctx context.Context, client *http.Client, accessToken string, prev *QuotaInfo) *QuotaInfo {
+		q, unauth := fetchQuotaDetailed(ctx, client, accessToken, m.hubUserAgent(), prev)
+		if p, ok := ctx.Value(unauthCtxKey{}).(*bool); ok && unauth {
+			*p = true
+		}
+		return q
+	}
+	return m
 }
 
 // SetHooks 注入进程与浏览器操作。app 层装配时调用一次。
@@ -105,11 +133,13 @@ func (m *Manager) client() *http.Client {
 	return httpClient(d)
 }
 
-func (m *Manager) getQuota(ctx context.Context, client *http.Client, accessToken string, prev *QuotaInfo) *QuotaInfo {
+func (m *Manager) getQuota(ctx context.Context, client *http.Client, accessToken string, prev *QuotaInfo) (*QuotaInfo, bool) {
 	if m.fetchQuotaFn == nil {
-		return prev
+		return prev, false
 	}
-	return m.fetchQuotaFn(ctx, client, accessToken, prev)
+	var unauth bool
+	q := m.fetchQuotaFn(context.WithValue(ctx, unauthCtxKey{}, &unauth), client, accessToken, prev)
+	return q, unauth
 }
 
 // View 是给配置页的账号摘要，不含任何 token。
@@ -462,22 +492,36 @@ func (m *Manager) Remove(id string) error {
 	return nil
 }
 
-// Refresh 刷新一个账号的 access token、订阅档位和配额并回写。
+// Refresh 刷新一个账号的订阅档位与配额并回写：
+// access token 尚未临期时直接复用（避免无谓频繁请求 oauth2.googleapis.com/token）；
+// 仅当临期、过期或配额接口返回 401 时才用 refresh token 换新票。
 func (m *Manager) Refresh(ctx context.Context, id string) (View, error) {
 	a, ok := m.store.get(id)
 	if !ok {
 		return View{}, i18n.E("没有这个账号", "No such account")
 	}
 	client := m.client()
-	// 强制刷新：把「现在」拨过临期阈值。
-	token, err := m.ensureFresh(ctx, client, a.Token, time.Now().Add(freshSkew*time.Second))
+	now := time.Now()
+	wasFresh := a.Token.fresh(now)
+	token, err := m.ensureFresh(ctx, client, a.Token, now)
 	if err != nil {
 		if strings.Contains(err.Error(), "invalid_grant") {
 			_ = m.store.setStatus(id, "invalid_grant")
 		}
 		return View{}, err
 	}
-	q := m.getQuota(ctx, client, token.AccessToken, a.Quota)
+	q, unauth := m.getQuota(ctx, client, token.AccessToken, a.Quota)
+	if unauth && wasFresh && token.RefreshToken != "" {
+		forced, ferr := m.ensureFresh(ctx, client, Token{RefreshToken: token.RefreshToken, IDToken: token.IDToken}, now)
+		if ferr != nil {
+			if strings.Contains(ferr.Error(), "invalid_grant") {
+				_ = m.store.setStatus(id, "invalid_grant")
+			}
+			return View{}, ferr
+		}
+		token = forced
+		q, _ = m.getQuota(ctx, client, token.AccessToken, a.Quota)
+	}
 	status := ""
 	if q != nil && q.Forbidden {
 		status = "forbidden"
@@ -485,6 +529,7 @@ func (m *Manager) Refresh(ctx context.Context, id string) (View, error) {
 	if err := m.store.saveQuotaAndToken(id, token, q, status); err != nil {
 		return View{}, err
 	}
+	m.invalidateLiveCache()
 	updated, ok := m.store.get(id)
 	if !ok {
 		a.Token, a.Quota, a.Status = token, q, status
@@ -493,50 +538,62 @@ func (m *Manager) Refresh(ctx context.Context, id string) (View, error) {
 	return m.viewForID(id, updated), nil
 }
 
-// RefreshAll 并发刷新全部已保存账号的 token 与配额（并发上限 4）。
+// RefreshAll 串行带抖动刷新全部已保存账号的配额，避免同一时刻多账号并发请求触发风控。
 func (m *Manager) RefreshAll(ctx context.Context) (okCount, failCount int, firstErr error) {
+	m.batchMu.Lock()
+	defer m.batchMu.Unlock()
+
+	m.invalidateLiveCache()
 	accounts := m.store.List()
 	if len(accounts) == 0 {
 		return 0, 0, nil
 	}
-	const maxWorkers = 4
-	sem := make(chan struct{}, maxWorkers)
-	var (
-		wg sync.WaitGroup
-		mu sync.Mutex
-	)
-	for _, a := range accounts {
-		wg.Add(1)
-		go func(id string) {
-			defer wg.Done()
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-			case <-ctx.Done():
-				mu.Lock()
-				failCount++
-				if firstErr == nil {
-					firstErr = ctx.Err()
-				}
-				mu.Unlock()
-				return
-			}
-			if _, err := m.Refresh(ctx, id); err != nil {
-				mu.Lock()
-				failCount++
+	for i, a := range accounts {
+		if i > 0 {
+			if err := sleepWithContext(ctx, batchGapDuration()); err != nil {
+				failCount += len(accounts) - i
 				if firstErr == nil {
 					firstErr = err
 				}
-				mu.Unlock()
-				return
+				break
 			}
-			mu.Lock()
-			okCount++
-			mu.Unlock()
-		}(a.ID)
+		}
+		if _, err := m.Refresh(ctx, a.ID); err != nil {
+			failCount++
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		okCount++
 	}
-	wg.Wait()
 	return okCount, failCount, firstErr
+}
+
+func batchGapDuration() time.Duration {
+	if batchItemGap == nil {
+		return 0
+	}
+	return batchItemGap()
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+			return nil
+		}
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }
 
 // Switch 把 IDE 切到指定账号：刷新凭据 → 若正在运行则结束并等到进程退出 →
@@ -622,48 +679,183 @@ func waitIDEStopped(running func() bool) error {
 	return i18n.E("反重力还没退出，没有写入凭据。请先手动关掉它再切换。", "Antigravity has not exited, so credentials were not written. Close it and switch again.")
 }
 
-// applyCredentials 按当前版本与模式写入凭据：
+// applyCredentials 按当前版本与模式写入凭据，并在多处写入半途失败时自动回滚，
+// 杜绝「Windows 系统凭据库已切新号、WSL 语言服务仍留旧号」的同机双号并发分裂态：
 // - 存在的 state.vscdb（Antigravity 1.x / Antigravity IDE / 便携版）；
 // - 系统凭据库（Antigravity 2.x 首要真理源）；
-// - 本机 ~/.gemini/jetski-standalone-oauth-token 与（Windows WSL 模式下）WSL 内 ~/.gemini 回退文件。
+// - 本机 ~/.gemini/jetski-standalone-oauth-token 与（Windows WSL 模式下）WSL 内 ~/.gemini 回退文件；
+// - 反重力 2.x 的 app_storage.json 最近登录邮箱标记。
 func applyCredentials(a Account, exePath string) error {
+	distro, wslGemini := activeWSLGeminiDir()
+	if distro != "" {
+		if wslGemini == "" {
+			return i18n.Ef("找不到 WSL 发行版 %s 的反重力凭据目录（如软链接无法解析），已中止切换以免双端账号不一致。", "Cannot locate the Antigravity credential directory in WSL distro %s; aborted switch to prevent mismatched accounts.", distro)
+		}
+		if err := os.MkdirAll(wslGemini, 0o700); err != nil {
+			return i18n.Wrap("准备 WSL 反重力凭据目录失败，已中止切换：", "Preparing the WSL Antigravity credential directory failed; switch aborted: ", err)
+		}
+	}
+	return applyResolvedCredentials(
+		a,
+		hostCandidateStateDBPaths(exePath),
+		candidateAppStoragePaths(exePath),
+		geminiDir(),
+		wslGemini,
+		keyringReadInProcess,
+		keyringWrite,
+		keyringWriteRaw,
+	)
+}
+
+type fileBackup struct {
+	path   string
+	data   []byte
+	exists bool
+	mode   os.FileMode
+}
+
+func snapshotFile(path string) fileBackup {
+	if strings.TrimSpace(path) == "" {
+		return fileBackup{}
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return fileBackup{path: path}
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return fileBackup{path: path}
+	}
+	return fileBackup{path: path, data: raw, exists: true, mode: fi.Mode().Perm()}
+}
+
+func restoreFile(b fileBackup) {
+	if b.path == "" {
+		return
+	}
+	if !b.exists {
+		_ = os.Remove(b.path)
+		return
+	}
+	if err := fsutil.WriteFile(b.path, b.data); err == nil && b.mode != 0 {
+		_ = os.Chmod(b.path, b.mode)
+	}
+}
+
+func applyResolvedCredentials(
+	a Account,
+	dbPaths []string,
+	appStoragePaths []string,
+	localGemDir string,
+	wslGemDir string,
+	readKeyring func() ([]byte, error),
+	writeKeyring func(Account) error,
+	writeKeyringRaw func([]byte) error,
+) error {
+	var (
+		prevKeyring []byte
+		hadKeyring  bool
+	)
+	if readKeyring != nil {
+		if raw, err := readKeyring(); err == nil && len(raw) > 0 {
+			prevKeyring = raw
+			hadKeyring = true
+		}
+	}
+	var localBackup, wslBackup fileBackup
+	if strings.TrimSpace(localGemDir) != "" {
+		localBackup = snapshotFile(filepath.Join(localGemDir, "jetski-standalone-oauth-token"))
+	}
+	if strings.TrimSpace(wslGemDir) != "" {
+		wslBackup = snapshotFile(filepath.Join(wslGemDir, "jetski-standalone-oauth-token"))
+	}
+	var appBackups []fileBackup
+	var sqliteBackups []string
+	for _, p := range appStoragePaths {
+		if b := snapshotFile(p); b.exists {
+			appBackups = append(appBackups, b)
+		}
+	}
+
+	var keyringWritten, localWritten, wslWritten, appWritten bool
+	rollback := func() {
+		if appWritten {
+			for _, b := range appBackups {
+				restoreFile(b)
+			}
+		}
+		if wslWritten {
+			restoreFile(wslBackup)
+		}
+		if localWritten {
+			restoreFile(localBackup)
+		}
+		if keyringWritten && hadKeyring && writeKeyringRaw != nil {
+			_ = writeKeyringRaw(prevKeyring)
+		}
+		for _, dbPath := range sqliteBackups {
+			if bakRaw, err := os.ReadFile(dbPath + ".cursor-inner-bak"); err == nil && len(bakRaw) > 0 {
+				_ = fsutil.WriteFile(dbPath, bakRaw)
+			}
+		}
+	}
+
 	var sqliteOK, keyringOK, fileOK, wslOK bool
-	for _, dbPath := range hostCandidateStateDBPaths(exePath) {
+	for _, dbPath := range dbPaths {
 		if _, err := os.Stat(dbPath); err == nil {
 			if err := injectAccount(dbPath, a); err != nil {
+				rollback()
 				return err
 			}
+			sqliteBackups = append(sqliteBackups, dbPath)
 			sqliteOK = true
 		} else if !errors.Is(err, os.ErrNotExist) {
+			rollback()
 			return err
 		}
 	}
 
-	keyringErr := keyringWrite(a)
-	if keyringErr != nil {
-		slog.Warn("写系统凭据库失败，尝试继续写文件凭据", "error", keyringErr.Error(), logx.FileOnly)
-	} else {
-		keyringOK = true
-	}
-
-	fileErr := writeFallbackFile(a)
-	if fileErr != nil {
-		slog.Warn("写本机文件凭据回退失败", "error", fileErr.Error(), logx.FileOnly)
-	} else {
-		fileOK = true
-	}
-
-	if distro, wslGemini := activeWSLGeminiDir(); distro != "" {
-		if wslGemini == "" {
-			return i18n.Ef("找不到 WSL 发行版 %s 的用户目录，请先确认该发行版已初始化。", "Cannot locate the home directory in WSL distro %s; make sure the distro is initialized.", distro)
+	var keyringErr error
+	if writeKeyring != nil {
+		keyringErr = writeKeyring(a)
+		if keyringErr != nil {
+			slog.Warn("写系统凭据库失败，尝试继续写文件凭据", "error", keyringErr.Error(), logx.FileOnly)
+		} else {
+			keyringOK = true
+			keyringWritten = true
 		}
-		if wslErr := writeFallbackFileToDir(wslGemini, a); wslErr != nil {
-			return i18n.Wrap("写入 WSL 反重力凭据失败：", "Writing Antigravity credentials into WSL failed: ", wslErr)
+	}
+
+	var fileErr error
+	if strings.TrimSpace(localGemDir) != "" {
+		fileErr = writeFallbackFileToDir(localGemDir, a)
+		if fileErr != nil {
+			slog.Warn("写本机文件凭据回退失败", "error", fileErr.Error(), logx.FileOnly)
+		} else {
+			fileOK = true
+			localWritten = true
+		}
+	}
+
+	if strings.TrimSpace(wslGemDir) != "" {
+		if wslErr := writeFallbackFileToDir(wslGemDir, a); wslErr != nil {
+			rollback()
+			return i18n.Wrap("写入 WSL 反重力凭据失败（已回滚本机凭据）：", "Writing Antigravity credentials into WSL failed (local credentials restored): ", wslErr)
 		}
 		wslOK = true
+		wslWritten = true
+	}
+
+	for _, p := range appStoragePaths {
+		if err := syncAppStorageAccount(p, a.Email); err != nil {
+			slog.Warn("同步反重力 app_storage.json 登录名失败", "error", err.Error(), logx.FileOnly)
+		} else {
+			appWritten = true
+		}
 	}
 
 	if !sqliteOK && !keyringOK && !fileOK && !wslOK {
+		rollback()
 		if keyringErr != nil {
 			return keyringErr
 		}
@@ -834,45 +1026,31 @@ func parseImportEntries(raw []byte) ([]importEntry, error) {
 }
 
 // ImportJSON 批量导入：兼容数组、{"accounts": [...] / {...}}、完整备份结构及多行 1// refresh token。
+// 采用串行带抖动节奏逐个换票，避免同一时刻多账号并发打 Google OAuth 触发风控。
 func (m *Manager) ImportJSON(ctx context.Context, raw []byte) ([]ImportResult, error) {
+	m.batchMu.Lock()
+	defer m.batchMu.Unlock()
+
 	entries, err := parseImportEntries(raw)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]ImportResult, len(entries))
-	const maxWorkers = 4
-	sem := make(chan struct{}, maxWorkers)
-	var wg sync.WaitGroup
 	for i, e := range entries {
-		wg.Add(1)
-		go func(idx int, entry importEntry) {
-			defer wg.Done()
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-			case <-ctx.Done():
-				out[idx] = ImportResult{Email: entry.Email, OK: false, Error: i18n.Of(ctx.Err())}
-				return
-			}
-			// 微抖动打散并发请求，避免同一毫秒齐射 Google OAuth。
-			if stagger := time.Duration(idx%maxWorkers) * 40 * time.Millisecond; stagger > 0 {
-				t := time.NewTimer(stagger)
-				select {
-				case <-ctx.Done():
-					t.Stop()
-					out[idx] = ImportResult{Email: entry.Email, OK: false, Error: i18n.Of(ctx.Err())}
-					return
-				case <-t.C:
+		if i > 0 {
+			if err := sleepWithContext(ctx, batchGapDuration()); err != nil {
+				for j := i; j < len(entries); j++ {
+					out[j] = ImportResult{Email: entries[j].Email, OK: false, Error: i18n.Of(err)}
 				}
+				break
 			}
-			v, ierr := m.importOne(ctx, entry.RefreshToken, entry.Name)
-			if ierr != nil {
-				out[idx] = ImportResult{Email: entry.Email, OK: false, Error: i18n.Of(ierr)}
-				return
-			}
-			out[idx] = ImportResult{Email: v.Email, OK: true}
-		}(i, e)
+		}
+		v, ierr := m.importOne(ctx, e.RefreshToken, e.Name)
+		if ierr != nil {
+			out[i] = ImportResult{Email: e.Email, OK: false, Error: i18n.Of(ierr)}
+			continue
+		}
+		out[i] = ImportResult{Email: v.Email, OK: true}
 	}
-	wg.Wait()
 	return out, nil
 }

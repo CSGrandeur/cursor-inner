@@ -19,7 +19,11 @@ const (
 )
 
 func keyringWrite(a Account) error {
-	value := "go-keyring-base64:" + base64.StdEncoding.EncodeToString(keyringPayload(a))
+	return keyringWriteRaw(keyringPayload(a))
+}
+
+func keyringWriteRaw(payload []byte) error {
+	value := "go-keyring-base64:" + base64.StdEncoding.EncodeToString(payload)
 	// add-generic-password -U 覆盖已有条目；-A 允许本机应用免弹窗读取。
 	out, err := exec.Command("security", "add-generic-password", "-U", "-s", credTarget, "-a", credUser, "-w", value, "-A").CombinedOutput()
 	if err != nil {

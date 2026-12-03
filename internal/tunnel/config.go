@@ -77,7 +77,10 @@ func Config(o Options) ([]byte, error) {
 		suffixes = append(suffixes, "."+s)
 	}
 	antiUpdaterKeywords := []string{"antigravity-hub-auto-updater", "antigravity-ide-auto-updater"}
-	antiUpdaterRegex := []string{`^antigravity-[^.]+\..*\.run\.app$`}
+	officialRegex := []string{
+		`^antigravity-[^.]+\..*\.run\.app$`,
+		`^accounts\.google\.([a-z]{2}|(co|com)\.[a-z]{2})$`,
+	}
 
 	dnsServers := []any{
 		map[string]any{"type": "fakeip", "tag": "dns-fake", "inet4_range": fake4, "inet6_range": fake6},
@@ -108,7 +111,7 @@ func Config(o Options) ([]byte, error) {
 		"dns": map[string]any{
 			"servers": dnsServers,
 			"rules": []any{
-				map[string]any{"domain": apex, "domain_suffix": suffixes, "domain_keyword": antiUpdaterKeywords, "domain_regex": antiUpdaterRegex, "server": "dns-fake"},
+				map[string]any{"domain": apex, "domain_suffix": suffixes, "domain_keyword": antiUpdaterKeywords, "domain_regex": officialRegex, "server": "dns-fake"},
 			},
 			"final":    localTag,
 			"strategy": "prefer_ipv4",
@@ -134,7 +137,7 @@ func Config(o Options) ([]byte, error) {
 				map[string]any{"action": "sniff"},
 				map[string]any{"protocol": "dns", "action": "hijack-dns"},
 				map[string]any{"inbound": "tun-in", "ip_cidr": proxyCIDR, "outbound": "proxy"},
-				map[string]any{"domain": apex, "domain_suffix": suffixes, "domain_keyword": antiUpdaterKeywords, "domain_regex": antiUpdaterRegex, "outbound": "proxy"},
+				map[string]any{"domain": apex, "domain_suffix": suffixes, "domain_keyword": antiUpdaterKeywords, "domain_regex": officialRegex, "outbound": "proxy"},
 			},
 			"final":                   "direct",
 			"auto_detect_interface":   true,

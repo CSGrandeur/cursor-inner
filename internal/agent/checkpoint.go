@@ -31,18 +31,106 @@ type checkpointBuild struct {
 	Blobs []storedBlob
 }
 
+type wireExperimentalPart struct {
+	Type     string `json:"type"`
+	Text     string `json:"text,omitempty"`
+	Data     string `json:"data,omitempty"`
+	Image    string `json:"image,omitempty"`
+	MIMEType string `json:"mimeType,omitempty"`
+}
+
+func (p wireExperimentalPart) MarshalJSON() ([]byte, error) {
+	switch p.Type {
+	case "text":
+		return json.Marshal(struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}{Type: "text", Text: p.Text})
+	case "image":
+		data := p.Data
+		if data == "" {
+			data = p.Image
+		}
+		return json.Marshal(struct {
+			Type     string `json:"type"`
+			Data     string `json:"data"`
+			MIMEType string `json:"mimeType,omitempty"`
+		}{Type: "image", Data: data, MIMEType: p.MIMEType})
+	default:
+		type plain wireExperimentalPart
+		return json.Marshal(plain(p))
+	}
+}
+
 type wirePart struct {
-	Type       string          `json:"type"`
-	Text       string          `json:"text,omitempty"`
-	Signature  string          `json:"signature,omitempty"`
-	SignedBy   string          `json:"signedBy,omitempty"`
-	ToolCallID string          `json:"toolCallId,omitempty"`
-	ToolName   string          `json:"toolName,omitempty"`
-	Args       json.RawMessage `json:"args,omitempty"`
-	Result     string          `json:"result,omitempty"`
-	IsError    bool            `json:"isError,omitempty"`
-	Image      string          `json:"image,omitempty"`
-	MIMEType   string          `json:"mimeType,omitempty"`
+	Type                string                 `json:"type"`
+	Text                string                 `json:"text,omitempty"`
+	Signature           string                 `json:"signature,omitempty"`
+	SignedBy            string                 `json:"signedBy,omitempty"`
+	ToolCallID          string                 `json:"toolCallId,omitempty"`
+	ToolName            string                 `json:"toolName,omitempty"`
+	Args                json.RawMessage        `json:"args,omitempty"`
+	Result              string                 `json:"result,omitempty"`
+	ExperimentalContent []wireExperimentalPart `json:"experimental_content,omitempty"`
+	IsError             bool                   `json:"isError,omitempty"`
+	Image               string                 `json:"image,omitempty"`
+	Data                string                 `json:"data,omitempty"`
+	MIMEType            string                 `json:"mimeType,omitempty"`
+}
+
+func (p wirePart) MarshalJSON() ([]byte, error) {
+	switch p.Type {
+	case "text":
+		return json.Marshal(struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}{Type: "text", Text: p.Text})
+	case "reasoning":
+		return json.Marshal(struct {
+			Type      string `json:"type"`
+			Text      string `json:"text"`
+			Signature string `json:"signature,omitempty"`
+			SignedBy  string `json:"signedBy,omitempty"`
+		}{Type: "reasoning", Text: p.Text, Signature: p.Signature, SignedBy: p.SignedBy})
+	case "tool-call":
+		args := p.Args
+		if len(args) == 0 {
+			args = json.RawMessage("{}")
+		}
+		return json.Marshal(struct {
+			Type       string          `json:"type"`
+			ToolCallID string          `json:"toolCallId"`
+			ToolName   string          `json:"toolName"`
+			Args       json.RawMessage `json:"args"`
+			Signature  string          `json:"signature,omitempty"`
+			SignedBy   string          `json:"signedBy,omitempty"`
+		}{Type: "tool-call", ToolCallID: p.ToolCallID, ToolName: p.ToolName, Args: args, Signature: p.Signature, SignedBy: p.SignedBy})
+	case "tool-result":
+		return json.Marshal(struct {
+			Type                string                 `json:"type"`
+			ToolCallID          string                 `json:"toolCallId"`
+			ToolName            string                 `json:"toolName"`
+			Result              string                 `json:"result"`
+			ExperimentalContent []wireExperimentalPart `json:"experimental_content,omitempty"`
+			IsError             bool                   `json:"isError,omitempty"`
+		}{
+			Type:                "tool-result",
+			ToolCallID:          p.ToolCallID,
+			ToolName:            p.ToolName,
+			Result:              p.Result,
+			ExperimentalContent: p.ExperimentalContent,
+			IsError:             p.IsError,
+		})
+	case "image":
+		return json.Marshal(struct {
+			Type     string `json:"type"`
+			Image    string `json:"image"`
+			MIMEType string `json:"mimeType,omitempty"`
+		}{Type: "image", Image: p.Image, MIMEType: p.MIMEType})
+	default:
+		type plain wirePart
+		return json.Marshal(plain(p))
+	}
 }
 
 type wireDoc struct {
@@ -184,7 +272,11 @@ func prefixRoots(system string, messages []provider.Message, prev *cursorpb.Conv
 		}
 	}
 	for n := 0; i+n < len(ids) && n < len(messages); n++ {
-		msg, kind, err := decodeRoot(blobs[string(ids[i+n])])
+		raw := blobs[string(ids[i+n])]
+		if needsRootRepair(raw) {
+			break
+		}
+		msg, kind, err := decodeRoot(raw)
 		if err != nil || kind != rootMessage || !sameMessage(msg, messages[n]) {
 			break
 		}
@@ -221,11 +313,31 @@ func wireMessage(message provider.Message, index int, names map[string]string) w
 		}
 	case "tool":
 		name := names[message.ToolCallID]
-		doc.ID = message.ToolCallID
-		doc.Content = []wirePart{{Type: "tool-result", ToolCallID: message.ToolCallID, ToolName: name, Result: message.Content, IsError: message.IsError}}
-		for _, image := range message.Images {
-			doc.Content = append(doc.Content, wirePart{Type: "image", Image: base64.StdEncoding.EncodeToString(image.Data), MIMEType: image.MIME})
+		if name == "" {
+			name = cardToolName(message.Card)
 		}
+		doc.ID = message.ToolCallID
+		var exp []wireExperimentalPart
+		if len(message.Images) > 0 {
+			if message.Content != "" {
+				exp = append(exp, wireExperimentalPart{Type: "text", Text: message.Content})
+			}
+			for _, image := range message.Images {
+				exp = append(exp, wireExperimentalPart{
+					Type:     "image",
+					Data:     base64.StdEncoding.EncodeToString(image.Data),
+					MIMEType: image.MIME,
+				})
+			}
+		}
+		doc.Content = []wirePart{{
+			Type:                "tool-result",
+			ToolCallID:          message.ToolCallID,
+			ToolName:            name,
+			Result:              message.Content,
+			ExperimentalContent: exp,
+			IsError:             message.IsError,
+		}}
 	default:
 		if message.Content != "" {
 			doc.Content = append(doc.Content, wirePart{Type: "text", Text: message.Content})
@@ -851,15 +963,29 @@ func decodeRoot(raw []byte) (provider.Message, int, error) {
 		message.ToolCallID = parts[0].ToolCallID
 		message.Content = parts[0].Result
 		message.IsError = parts[0].IsError
-		for _, part := range parts[1:] {
-			if part.Type != "image" {
+		for _, exp := range parts[0].ExperimentalContent {
+			if exp.Type != "image" {
 				continue
 			}
-			data, err := base64.StdEncoding.DecodeString(part.Image)
+			encoded := stripDataURLPrefix(firstNonEmpty(exp.Data, exp.Image))
+			data, err := base64.StdEncoding.DecodeString(encoded)
 			if err != nil {
 				return provider.Message{}, 0, fmt.Errorf("checkpoint: image is not base64")
 			}
-			message.Images = append(message.Images, provider.Image{MIME: part.MIMEType, Data: data})
+			message.Images = append(message.Images, provider.Image{MIME: exp.MIMEType, Data: data})
+		}
+		if len(message.Images) == 0 {
+			for _, part := range parts[1:] {
+				if part.Type != "image" {
+					continue
+				}
+				encoded := stripDataURLPrefix(firstNonEmpty(part.Image, part.Data))
+				data, err := base64.StdEncoding.DecodeString(encoded)
+				if err != nil {
+					return provider.Message{}, 0, fmt.Errorf("checkpoint: image is not base64")
+				}
+				message.Images = append(message.Images, provider.Image{MIME: part.MIMEType, Data: data})
+			}
 		}
 	default:
 		var text strings.Builder
@@ -868,7 +994,8 @@ func decodeRoot(raw []byte) (provider.Message, int, error) {
 			case "text":
 				text.WriteString(part.Text)
 			case "image":
-				data, err := base64.StdEncoding.DecodeString(part.Image)
+				encoded := stripDataURLPrefix(firstNonEmpty(part.Image, part.Data))
+				data, err := base64.StdEncoding.DecodeString(encoded)
 				if err != nil {
 					return provider.Message{}, 0, fmt.Errorf("checkpoint: image is not base64")
 				}
@@ -913,7 +1040,11 @@ func decodeParts(raw json.RawMessage) ([]wirePart, error) {
 			Args:       loose["args"],
 			Result:     looseString(loose["result"]),
 			Image:      looseString(loose["image"]),
+			Data:       looseString(loose["data"]),
 			MIMEType:   looseString(loose["mimeType"]),
+		}
+		if len(loose["experimental_content"]) > 0 {
+			_ = json.Unmarshal(loose["experimental_content"], &part.ExperimentalContent)
 		}
 		var isErr bool
 		if json.Unmarshal(loose["isError"], &isErr) == nil {

@@ -85,6 +85,22 @@ func registerCursorAccounts(mux *http.ServeMux, backend CursorAccountBackend) {
 	registerAccountRoutes(mux, "/api/cursor/accounts", cursorAccountAdapter{backend}, backend.(Backend))
 }
 
+type accountViewWithState struct {
+	AntiAccountView
+	State *View `json:"state,omitempty"`
+}
+
+func snapshotStatePtr(b Backend) *View {
+	if b == nil {
+		return nil
+	}
+	st, err := b.State()
+	if err != nil {
+		return nil
+	}
+	return &st
+}
+
 // registerAccountRoutes 为反重力 / Cursor 统一挂账号管理路由。
 func registerAccountRoutes(mux *http.ServeMux, prefix string, ops accountOps, stateBackend Backend) {
 	mux.HandleFunc("GET "+prefix, func(w http.ResponseWriter, r *http.Request) {
@@ -118,7 +134,7 @@ func registerAccountRoutes(mux *http.ServeMux, prefix string, ops accountOps, st
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, view)
+		writeJSON(w, http.StatusOK, accountViewWithState{AntiAccountView: view, State: snapshotStatePtr(stateBackend)})
 	})
 	mux.HandleFunc("POST "+prefix+"/import-current", func(w http.ResponseWriter, r *http.Request) {
 		view, err := ops.ImportCurrent(r.Context())
@@ -126,7 +142,7 @@ func registerAccountRoutes(mux *http.ServeMux, prefix string, ops accountOps, st
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, view)
+		writeJSON(w, http.StatusOK, accountViewWithState{AntiAccountView: view, State: snapshotStatePtr(stateBackend)})
 	})
 	mux.HandleFunc("POST "+prefix+"/import-json", func(w http.ResponseWriter, r *http.Request) {
 		raw, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
@@ -140,7 +156,11 @@ func registerAccountRoutes(mux *http.ServeMux, prefix string, ops accountOps, st
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"results": results})
+		resp := map[string]any{"results": results}
+		if st := snapshotStatePtr(stateBackend); st != nil {
+			resp["state"] = st
+		}
+		writeJSON(w, http.StatusOK, resp)
 	})
 	mux.HandleFunc("GET "+prefix+"/export", func(w http.ResponseWriter, r *http.Request) {
 		raw, err := ops.ExportJSON()
@@ -166,7 +186,7 @@ func registerAccountRoutes(mux *http.ServeMux, prefix string, ops accountOps, st
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, view)
+		writeJSON(w, http.StatusOK, accountViewWithState{AntiAccountView: view, State: snapshotStatePtr(stateBackend)})
 	})
 	mux.HandleFunc("POST "+prefix+"/refresh-all", func(w http.ResponseWriter, r *http.Request) {
 		okCount, failCount, firstErr := ops.RefreshAll(r.Context())

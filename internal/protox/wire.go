@@ -100,6 +100,95 @@ func StringField(b []byte, num int) string {
 	return string(raw)
 }
 
+func VarintField(b []byte, num int) (uint64, bool) {
+	fields, err := Fields(b)
+	if err != nil {
+		return 0, false
+	}
+	for _, f := range fields {
+		if f.Num == num && f.Wire == 0 {
+			return f.Val, true
+		}
+	}
+	return 0, false
+}
+
+func HasChild(b []byte, num int) bool {
+	fields, err := Fields(b)
+	if err != nil {
+		return false
+	}
+	for _, f := range fields {
+		if f.Num == num && f.Wire == 2 {
+			return true
+		}
+	}
+	return false
+}
+
+// RewriteChildren scans top-level protobuf fields in b and calls fn for every
+// length-delimited (wire=2) field matching num. All non-matching fields keep
+// their exact wire bytes (including unknown wire=0/1/2/5 fields).
+func RewriteChildren(b []byte, num int, fn func(raw []byte) ([]byte, bool)) ([]byte, bool) {
+	var out []byte
+	changed := false
+	pos := 0
+	lastCopied := 0
+	for pos < len(b) {
+		fieldStart := pos
+		tag, n := binary.Uvarint(b[pos:])
+		if n <= 0 {
+			return b, false
+		}
+		pos += n
+		fnum, fwire := int(tag>>3), int(tag&7)
+		switch fwire {
+		case 0:
+			_, n := binary.Uvarint(b[pos:])
+			if n <= 0 {
+				return b, false
+			}
+			pos += n
+		case 1:
+			if len(b[pos:]) < 8 {
+				return b, false
+			}
+			pos += 8
+		case 2:
+			l, n := binary.Uvarint(b[pos:])
+			if n <= 0 {
+				return b, false
+			}
+			pos += n
+			if uint64(len(b[pos:])) < l {
+				return b, false
+			}
+			val := b[pos : pos+int(l)]
+			pos += int(l)
+			if fnum == num {
+				if next, ok := fn(val); ok {
+					out = append(out, b[lastCopied:fieldStart]...)
+					out = AppendBytes(out, fnum, next)
+					lastCopied = pos
+					changed = true
+				}
+			}
+		case 5:
+			if len(b[pos:]) < 4 {
+				return b, false
+			}
+			pos += 4
+		default:
+			return b, false
+		}
+	}
+	if !changed {
+		return b, false
+	}
+	out = append(out, b[lastCopied:]...)
+	return out, true
+}
+
 func AppendString(dst []byte, num int, s string) []byte {
 	dst = appendKey(dst, num, 2)
 	dst = binary.AppendUvarint(dst, uint64(len(s)))

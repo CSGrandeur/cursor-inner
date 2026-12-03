@@ -25,12 +25,99 @@ func TestReadImageSurvivesTheCheckpoint(t *testing.T) {
 	for _, blob := range built.Blobs {
 		blobs[string(blob.ID)] = blob.Data
 	}
+	toolRaw := blobs[string(built.State.GetRootPromptMessagesJson()[3])]
+	if strings.Contains(string(toolRaw), `"image":"`) {
+		t.Fatalf("tool image must use experimental_content data field, not sibling image part: %s", toolRaw)
+	}
+	if !strings.Contains(string(toolRaw), `"experimental_content":[`) || !strings.Contains(string(toolRaw), `"data":"AQIDBA=="`) {
+		t.Fatalf("unexpected tool root json: %s", toolRaw)
+	}
 	got, err := restoreMessages(built.State, blobs)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 3 || got[2].Content != "Read image file: /w/a.png" || len(got[2].Images) != 1 || string(got[2].Images[0].Data) != string(png) || got[2].Images[0].MIME != "image/png" {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestEmptyToolResultAndSignatureReasoningKeepRequiredStrings(t *testing.T) {
+	messages := []provider.Message{
+		{Role: "user", Content: "check"},
+		{Role: "assistant", ReasoningSignature: "sig-only", ToolCalls: []provider.ToolCall{{ID: "c1", Name: "Shell", Arguments: `{"command":"true"}`}}},
+		{Role: "tool", ToolCallID: "c1", Content: ""},
+	}
+	built, err := writeCheckpoint("", "req", messages, 0, 0, 0, "", 0, nil, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blobs := map[string][]byte{}
+	for _, blob := range built.Blobs {
+		blobs[string(blob.ID)] = blob.Data
+	}
+	assistantRaw := string(blobs[string(built.State.GetRootPromptMessagesJson()[1])])
+	if !strings.Contains(assistantRaw, `"type":"reasoning","text":""`) {
+		t.Fatalf("reasoning part omitted required text string: %s", assistantRaw)
+	}
+	toolRaw := string(blobs[string(built.State.GetRootPromptMessagesJson()[2])])
+	if !strings.Contains(toolRaw, `"result":""`) || !strings.Contains(toolRaw, `"toolName":"Shell"`) {
+		t.Fatalf("tool-result part omitted required string fields: %s", toolRaw)
+	}
+}
+
+func TestLegacyToolImageRootUpgradesAndRepairsForOfficial(t *testing.T) {
+	legacy := []byte(`{"role":"tool","id":"call_img1","content":[{"type":"tool-result","toolCallId":"call_img1","toolName":"Read","result":"Read image file: /tmp/page.png"},{"type":"image","image":"AQIDBA==","mimeType":"image/png"}]}`)
+	legacyID := blobID(legacy)
+	userRaw := []byte(`{"role":"user","id":"m0","content":[{"type":"text","text":"review"}]}`)
+	userID := blobID(userRaw)
+	asstRaw := []byte(`{"role":"assistant","id":"1","content":[{"type":"tool-call","toolCallId":"call_img1","toolName":"Read","args":{"path":"/tmp/page.png"}}]}`)
+	asstID := blobID(asstRaw)
+
+	prev := &cursorpb.ConversationStateStructure{
+		RootPromptMessagesJson: [][]byte{userID, asstID, legacyID},
+	}
+	blobs := map[string][]byte{
+		string(userID):   userRaw,
+		string(asstID):   asstRaw,
+		string(legacyID): legacy,
+	}
+	restored, err := restoreMessages(prev, blobs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(restored) != 3 || len(restored[2].Images) != 1 || string(restored[2].Images[0].Data) != string([]byte{1, 2, 3, 4}) {
+		t.Fatalf("legacy image did not restore: %+v", restored)
+	}
+	nextMsgs := append(restored, provider.Message{Role: "assistant", Content: "done"})
+	rebuilt, err := writeCheckpoint("", "req-2", nextMsgs, 0, 0, 0, "", 0, nil, prev, blobs, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(rebuilt.State.GetRootPromptMessagesJson()[2]) == string(legacyID) {
+		t.Fatal("prefixRoots reused legacy sibling-image tool blob ID instead of upgrading it")
+	}
+
+	hist := NewHistory(t.TempDir())
+	if err := hist.PutBlob(legacyID, legacy); err != nil {
+		t.Fatal(err)
+	}
+	if err := hist.PutBlob(asstID, asstRaw); err != nil {
+		t.Fatal(err)
+	}
+	hub := New(nil, hist)
+	if _, changed := hub.RepairOfficialRoot(asstID); changed {
+		t.Fatal("valid assistant root must not be rewritten")
+	}
+	newID, changed := hub.RepairOfficialRoot(legacyID)
+	if !changed || len(newID) != 32 || string(newID) == string(legacyID) {
+		t.Fatalf("expected repaired 32-byte ID, got changed=%v len=%d", changed, len(newID))
+	}
+	fixed, ok := hub.GetBlob(newID)
+	if !ok {
+		t.Fatal("repaired blob was not persisted to history")
+	}
+	if strings.Contains(string(fixed), `"image":"AQIDBA=="`) || !strings.Contains(string(fixed), `"experimental_content":[`) || !strings.Contains(string(fixed), `"data":"AQIDBA=="`) {
+		t.Fatalf("repaired json invalid: %s", fixed)
 	}
 }
 

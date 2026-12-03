@@ -3,6 +3,7 @@ package antiaccount
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -252,5 +253,80 @@ func TestResolveOAuthClientMissingAndEnvOverride(t *testing.T) {
 	res, err := m.resolveOAuthClient(context.Background(), http.DefaultClient)
 	if err != nil || res.client.ID != wantID || res.client.Cred != wantCred || !res.fromFixed {
 		t.Fatalf("env resolveOAuthClient got %+v err=%v", res, err)
+	}
+}
+
+func makeFakeAsar(t *testing.T, pkgJSON string) []byte {
+	t.Helper()
+	hdrObj := map[string]any{
+		"files": map[string]any{
+			"package.json": map[string]any{
+				"offset": "0",
+				"size":   len(pkgJSON),
+			},
+		},
+	}
+	hdrJSON, err := json.Marshal(hdrObj)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paddedLen := (len(hdrJSON) + 3) &^ 3
+	paddedHdr := make([]byte, paddedLen)
+	copy(paddedHdr, hdrJSON)
+	headerDataSize := uint32(8 + paddedLen)
+
+	var pre [16]byte
+	binary.LittleEndian.PutUint32(pre[0:4], 4)
+	binary.LittleEndian.PutUint32(pre[4:8], headerDataSize)
+	binary.LittleEndian.PutUint32(pre[8:12], uint32(4+paddedLen))
+	binary.LittleEndian.PutUint32(pre[12:16], uint32(len(hdrJSON)))
+
+	out := append([]byte(nil), pre[:]...)
+	out = append(out, paddedHdr...)
+	out = append(out, []byte(pkgJSON)...)
+	return out
+}
+
+func TestHubUserAgentExtractsPairedAsarVersionAndChangelist(t *testing.T) {
+	resDir := filepath.Join(t.TempDir(), "resources")
+	binDir := filepath.Join(resDir, "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	asar := makeFakeAsar(t, `{"name":"antigravity","version":"2.39.1"}`)
+	if err := os.WriteFile(filepath.Join(resDir, "app.asar"), asar, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	lsName := "language_server"
+	if runtime.GOOS == "windows" {
+		lsName = "language_server.exe"
+	}
+	if err := os.WriteFile(filepath.Join(binDir, lsName), []byte("prefix changelist 1099887766 with baseline"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := LoadStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager(s, nil)
+	m.SetResourcesDirs(func(string) []string { return []string{resDir} })
+
+	want := "antigravity/hub/2.39.1 (aidev_client; os_type=" + runtime.GOOS + "; arch=" + runtime.GOARCH + "; cl=1099887766)"
+	if got := m.hubUserAgent(); got != want {
+		t.Fatalf("hubUserAgent got %q, want %q", got, want)
+	}
+
+	// IDE 4.x 版本线不得拼成非法 antigravity/hub/4.x 指纹，必须回退已校准的成对基准指纹。
+	resIDE := filepath.Join(t.TempDir(), "resources-ide")
+	binIDE := filepath.Join(resIDE, "bin")
+	_ = os.MkdirAll(binIDE, 0o755)
+	_ = os.WriteFile(filepath.Join(resIDE, "app.asar"), makeFakeAsar(t, `{"version":"4.3.0"}`), 0o644)
+	_ = os.WriteFile(filepath.Join(binIDE, lsName), []byte("changelist 1099887766"), 0o644)
+
+	mIDE := NewManager(s, nil)
+	mIDE.SetResourcesDirs(func(string) []string { return []string{resIDE} })
+	if got := mIDE.hubUserAgent(); got != defaultHubUserAgent {
+		t.Fatalf("expected fallback %q for IDE 4.x version, got %q", defaultHubUserAgent, got)
 	}
 }

@@ -15,7 +15,11 @@ const (
 )
 
 func keyringWrite(a Account) error {
-	if err := winproc.CredWrite(credTarget, credUser, keyringPayload(a)); err != nil {
+	return keyringWriteRaw(keyringPayload(a))
+}
+
+func keyringWriteRaw(payload []byte) error {
+	if err := winproc.CredWrite(credTarget, credUser, payload); err != nil {
 		return i18n.Wrap("写入 Windows 凭据库失败：", "Writing the Windows credential store failed: ", err)
 	}
 	return nil

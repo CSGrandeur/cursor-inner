@@ -13,24 +13,25 @@ import (
 )
 
 // 云端配额与订阅档位端点。独立实现的 HTTP 查询；测试可覆盖端点切片指向 httptest。
+// 与反重力客户端保持同一套 Daily → Sandbox 顺序，不回退旧 Prod（cloudcode-pa.googleapis.com 返回配额与 Daily 不一致）。
 var (
 	loadCodeAssistURLs = []string{
 		"https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist",
-		"https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist",
+		"https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:loadCodeAssist",
 	}
 	quotaSummaryURLs = []string{
 		"https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary",
-		"https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary",
+		"https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:retrieveUserQuotaSummary",
 	}
 	availableModelsURLs = []string{
 		"https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels",
-		"https://cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels",
+		"https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:fetchAvailableModels",
 	}
 )
 
 const (
-	hubUserAgent    = "antigravity/hub/2.32.2 (aidev_client; os_type=windows; arch=amd64; cl=1022991777)"
-	quotaSubTimeout = 12 * time.Second
+	defaultHubUserAgent = "antigravity/hub/2.37.0 (aidev_client; os_type=windows; arch=amd64; cl=1033035865)"
+	quotaSubTimeout     = 12 * time.Second
 )
 
 type modelFallbackQuota struct {
@@ -54,42 +55,53 @@ type summaryGroupRaw struct {
 // fetchQuota 并发查询订阅档位（ULTRA/PRO/FREE）、模型配额分组与 403 状态。
 // 三路全因网络错误失败时保留 prev，不把暂态抖动抹成空数据。
 func fetchQuota(ctx context.Context, client *http.Client, accessToken string, prev *QuotaInfo) *QuotaInfo {
+	q, _ := fetchQuotaDetailed(ctx, client, accessToken, defaultHubUserAgent, prev)
+	return q
+}
+
+func fetchQuotaDetailed(ctx context.Context, client *http.Client, accessToken, userAgent string, prev *QuotaInfo) (info *QuotaInfo, unauthorized bool) {
 	if client == nil || strings.TrimSpace(accessToken) == "" {
-		return prev
+		return prev, false
+	}
+	if strings.TrimSpace(userAgent) == "" {
+		userAgent = defaultHubUserAgent
 	}
 	qctx, cancel := context.WithTimeout(ctx, quotaSubTimeout)
 	defer cancel()
 
 	var (
-		tierOK    bool
-		tier      string
-		modelsOK  bool
-		forbidden bool
-		has3P     bool
-		fbGemini  modelFallbackQuota
-		fbClaude  modelFallbackQuota
-		sumOK     bool
-		groups    []summaryGroupRaw
+		tierOK     bool
+		tierUnauth bool
+		tier       string
+		modelsOK   bool
+		modUnauth  bool
+		forbidden  bool
+		has3P      bool
+		fbGemini   modelFallbackQuota
+		fbClaude   modelFallbackQuota
+		sumOK      bool
+		sumUnauth  bool
+		groups     []summaryGroupRaw
 	)
 
 	var wg sync.WaitGroup
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		tier, tierOK = queryTier(qctx, client, accessToken)
+		tier, tierOK, tierUnauth = queryTier(qctx, client, accessToken, userAgent)
 	}()
 	go func() {
 		defer wg.Done()
-		modelsOK, forbidden, has3P, fbGemini, fbClaude = queryAvailableModels(qctx, client, accessToken)
+		modelsOK, forbidden, modUnauth, has3P, fbGemini, fbClaude = queryAvailableModels(qctx, client, accessToken, userAgent)
 	}()
 	go func() {
 		defer wg.Done()
-		groups, sumOK = queryQuotaSummary(qctx, client, accessToken)
+		groups, sumOK, sumUnauth = queryQuotaSummary(qctx, client, accessToken, userAgent)
 	}()
 	wg.Wait()
 
 	if !tierOK && !modelsOK && !sumOK && !forbidden {
-		return prev
+		return prev, tierUnauth || modUnauth || sumUnauth
 	}
 
 	if !tierOK && prev != nil {
@@ -101,7 +113,7 @@ func fetchQuota(ctx context.Context, client *http.Client, accessToken string, pr
 			Tier:      tier,
 			Forbidden: true,
 			UpdatedAt: now,
-		}
+		}, false
 	}
 
 	var gemini, claude *QuotaBucket
@@ -126,10 +138,13 @@ func fetchQuota(ctx context.Context, client *http.Client, accessToken string, pr
 		Tier:      tier,
 		Buckets:   buckets,
 		UpdatedAt: now,
-	}
+	}, false
 }
 
-func postQuotaJSON(ctx context.Context, client *http.Client, urls []string, accessToken string, payload []byte) (status int, body []byte, ok bool) {
+func postQuotaJSON(ctx context.Context, client *http.Client, urls []string, accessToken, userAgent string, payload []byte) (status int, body []byte, ok bool) {
+	if strings.TrimSpace(userAgent) == "" {
+		userAgent = defaultHubUserAgent
+	}
 	for i, ep := range urls {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, ep, bytes.NewReader(payload))
 		if err != nil {
@@ -137,7 +152,7 @@ func postQuotaJSON(ctx context.Context, client *http.Client, urls []string, acce
 		}
 		req.Header.Set("Authorization", "Bearer "+accessToken)
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("User-Agent", hubUserAgent)
+		req.Header.Set("User-Agent", userAgent)
 		resp, err := client.Do(req)
 		if err != nil {
 			continue
@@ -150,7 +165,7 @@ func postQuotaJSON(ctx context.Context, client *http.Client, urls []string, acce
 		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			return resp.StatusCode, raw, true
 		}
-		if resp.StatusCode == http.StatusForbidden {
+		if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized {
 			return resp.StatusCode, raw, false
 		}
 		if i+1 < len(urls) && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500) {
@@ -161,10 +176,13 @@ func postQuotaJSON(ctx context.Context, client *http.Client, urls []string, acce
 	return 0, nil, false
 }
 
-func queryTier(ctx context.Context, client *http.Client, accessToken string) (string, bool) {
-	status, raw, ok := postQuotaJSON(ctx, client, loadCodeAssistURLs, accessToken, []byte(`{"metadata":{"ideType":"ANTIGRAVITY"}}`))
+func queryTier(ctx context.Context, client *http.Client, accessToken, userAgent string) (tier string, ok, unauth bool) {
+	status, raw, ok := postQuotaJSON(ctx, client, loadCodeAssistURLs, accessToken, userAgent, []byte(`{"metadata":{"ideType":"ANTIGRAVITY"}}`))
+	if status == http.StatusUnauthorized {
+		return "", false, true
+	}
 	if !ok || status == 0 {
-		return "", false
+		return "", false, false
 	}
 	type tierObj struct {
 		ID             string `json:"id"`
@@ -178,7 +196,7 @@ func queryTier(ctx context.Context, client *http.Client, accessToken string) (st
 		AllowedTiers []tierObj `json:"allowedTiers"`
 	}
 	if json.Unmarshal(raw, &doc) != nil {
-		return "", false
+		return "", false, false
 	}
 	rawTier := ""
 	pick := func(t *tierObj) string {
@@ -209,21 +227,24 @@ func queryTier(ctx context.Context, client *http.Client, accessToken string) (st
 	low := strings.ToLower(rawTier)
 	switch {
 	case strings.Contains(low, "ultra"):
-		return "ULTRA", true
+		return "ULTRA", true, false
 	case strings.Contains(low, "pro"):
-		return "PRO", true
+		return "PRO", true, false
 	default:
-		return "FREE", true
+		return "FREE", true, false
 	}
 }
 
-func queryAvailableModels(ctx context.Context, client *http.Client, accessToken string) (ok, forbidden, has3P bool, fbGemini, fbClaude modelFallbackQuota) {
-	status, raw, reqOK := postQuotaJSON(ctx, client, availableModelsURLs, accessToken, []byte(`{}`))
+func queryAvailableModels(ctx context.Context, client *http.Client, accessToken, userAgent string) (ok, forbidden, unauth, has3P bool, fbGemini, fbClaude modelFallbackQuota) {
+	status, raw, reqOK := postQuotaJSON(ctx, client, availableModelsURLs, accessToken, userAgent, []byte(`{}`))
+	if status == http.StatusUnauthorized {
+		return false, false, true, false, fbGemini, fbClaude
+	}
 	if status == http.StatusForbidden {
-		return false, true, false, fbGemini, fbClaude
+		return false, true, false, false, fbGemini, fbClaude
 	}
 	if !reqOK {
-		return false, false, false, fbGemini, fbClaude
+		return false, false, false, false, fbGemini, fbClaude
 	}
 	var doc struct {
 		Models map[string]struct {
@@ -235,7 +256,7 @@ func queryAvailableModels(ctx context.Context, client *http.Client, accessToken 
 		} `json:"models"`
 	}
 	if json.Unmarshal(raw, &doc) != nil {
-		return false, false, false, fbGemini, fbClaude
+		return false, false, false, false, fbGemini, fbClaude
 	}
 	for name, info := range doc.Models {
 		low := strings.ToLower(strings.TrimSpace(name))
@@ -261,21 +282,24 @@ func queryAvailableModels(ctx context.Context, client *http.Client, accessToken 
 			target.resetAt = resetAt
 		}
 	}
-	return true, false, has3P, fbGemini, fbClaude
+	return true, false, false, has3P, fbGemini, fbClaude
 }
 
-func queryQuotaSummary(ctx context.Context, client *http.Client, accessToken string) ([]summaryGroupRaw, bool) {
-	_, raw, ok := postQuotaJSON(ctx, client, quotaSummaryURLs, accessToken, []byte(`{}`))
+func queryQuotaSummary(ctx context.Context, client *http.Client, accessToken, userAgent string) (groups []summaryGroupRaw, ok, unauth bool) {
+	status, raw, ok := postQuotaJSON(ctx, client, quotaSummaryURLs, accessToken, userAgent, []byte(`{}`))
+	if status == http.StatusUnauthorized {
+		return nil, false, true
+	}
 	if !ok {
-		return nil, false
+		return nil, false, false
 	}
 	var doc struct {
 		Groups []summaryGroupRaw `json:"groups"`
 	}
 	if json.Unmarshal(raw, &doc) != nil {
-		return nil, false
+		return nil, false, false
 	}
-	return doc.Groups, true
+	return doc.Groups, true, false
 }
 
 func extractSummaryBuckets(groups []summaryGroupRaw, modelsOK, has3P bool) (gemini, claude *QuotaBucket) {

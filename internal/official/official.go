@@ -40,8 +40,10 @@ var Suffixes = []string{
 	// google.dev 盖住 ai.google.dev 等开发者站点；withgoogle.com 盖住 csp.withgoogle.com 等；
 	// googleapis.com 盖住 oauth2 / businessaicode / aiplatform / discoveryengine /
 	// cloudcode-pa / daily-cloudcode-pa / aicode / play / storage.googleapis.com 等。
-	// Cloud Run 更新器（antigravity-*-auto-updater-*.run.app）见 antigravityCloudRun。
-	// gvt1.com 盖住 edgedl.me.gvt1.com 等官方客户端组件与更新下载 CDN。
+	// Cloud Run 更新器（antigravity-*-auto-updater-*.run.app）见 antigravityCloudRun；
+	// Google 登录按出口国跳转的地区子域（accounts.google.<ccTLD>）见 googleAccountRegional。
+	// gvt1.com / gvt2.com 盖住 edgedl.me.gvt1.com 等官方客户端组件与更新下载 CDN；
+	// g.co 盖住 Google 官方短链与设备核验入口（g.co/verify 等）。
 	"google",
 	"goog",
 	"google.com",
@@ -51,6 +53,8 @@ var Suffixes = []string{
 	"googleusercontent.com",
 	"gstatic.com",
 	"gvt1.com",
+	"gvt2.com",
+	"g.co",
 }
 
 // Hosts 是只按完整主机名匹配的官方端点：它们的上级域名是公共云或第三方，不能按后缀收。
@@ -166,10 +170,35 @@ func antigravityCloudRun(host string) bool {
 	return strings.HasPrefix(label, "antigravity-")
 }
 
+// googleAccountRegional 匹配 Google 登录态同步与核验按代理出口国跳转的地区域名：
+// 形如 accounts.google.nl / accounts.google.sg / accounts.google.co.jp / accounts.google.com.hk。
+// 只匹配 accounts.google. 后跟两位国家顶级域或 (co|com).两位国家顶级域，绝不误匹配 accounts.google.evil.com。
+func googleAccountRegional(host string) bool {
+	const prefix = "accounts.google."
+	if !strings.HasPrefix(host, prefix) {
+		return false
+	}
+	rest := host[len(prefix):]
+	if isTwoLowerAlpha(rest) {
+		return true
+	}
+	if strings.HasPrefix(rest, "co.") {
+		return isTwoLowerAlpha(rest[3:])
+	}
+	if strings.HasPrefix(rest, "com.") {
+		return isTwoLowerAlpha(rest[4:])
+	}
+	return false
+}
+
+func isTwoLowerAlpha(s string) bool {
+	return len(s) == 2 && s[0] >= 'a' && s[0] <= 'z' && s[1] >= 'a' && s[1] <= 'z'
+}
+
 // Name 报告 host 是不是官方域名（含子域名）。
 func Name(host string) bool {
 	h := normalize(host)
-	return matchSuffix(h, Suffixes) || matchExact(h, Hosts) || antigravityCloudRun(h)
+	return matchSuffix(h, Suffixes) || matchExact(h, Hosts) || antigravityCloudRun(h) || googleAccountRegional(h)
 }
 
 func matchExact(host string, list []string) bool {
@@ -185,7 +214,7 @@ func matchExact(host string, list []string) bool {
 // 这类名字一律不在本地解析、不按解析结果直连，防 DNS 重绑定把官方流量引到直连。
 func MustProxy(host string) bool {
 	h := normalize(host)
-	return matchSuffix(h, Suffixes) || matchExact(h, Hosts) || antigravityCloudRun(h) || matchSuffix(h, alsoProxy)
+	return matchSuffix(h, Suffixes) || matchExact(h, Hosts) || antigravityCloudRun(h) || googleAccountRegional(h) || matchSuffix(h, alsoProxy)
 }
 
 // Reserved 报告 ip 是否属于直连的内网预留段（回环、未指定、私网、CGNAT、链路本地等）。

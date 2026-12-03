@@ -158,6 +158,16 @@ func (h *History) GetBlob(id []byte) ([]byte, bool) {
 	return data, true
 }
 
+func (h *History) HasBlob(id []byte) bool {
+	if h == nil || len(id) == 0 {
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	info, err := os.Stat(filepath.Join(h.dir, "blobs", hex.EncodeToString(id)))
+	return err == nil && !info.IsDir()
+}
+
 func (h *History) SaveState(conversation string, state *cursorpb.ConversationStateStructure) error {
 	if h == nil || conversation == "" || state == nil {
 		return nil

@@ -145,3 +145,139 @@ func TestProxySettingRowShowsWaiting(t *testing.T) {
 		}
 	}
 }
+
+// 点击单行「刷新」或「刷新全部」返回新状态后必须当场重绘配额列表，不能被忙碌计数拦下等手动刷页面。
+func TestAccountRefreshRendersImmediatelyInNode(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	src := pageSource(t)
+	start := strings.Index(src, "const ACCT_APPS = {")
+	end := strings.Index(src, "for (const button of document.querySelectorAll('#account-subtabs [role=\"tab\"]'))")
+	if start < 0 || end < start {
+		t.Fatal("account render block missing from page.html")
+	}
+	script := `
+let lang = "zh";
+let lastState = null;
+const errors = [];
+function t(k, vars) { return vars && vars.email ? k + ":" + vars.email : k; }
+function tr(v) { if (!v) return ""; return typeof v === "string" ? v : (v.zh || ""); }
+function setDot() {}
+function showError(m) { errors.push(m); }
+function copyText() {}
+async function load() { if (lastState) render(lastState); }
+
+function makeNode(tag, cls, txt) {
+  const n = {
+    tag,
+    className: cls || "",
+    textContent: txt != null ? String(txt) : "",
+    hidden: false,
+    disabled: false,
+    tabIndex: 0,
+    title: "",
+    value: "",
+    type: "",
+    style: {},
+    dataset: {},
+    attrs: {},
+    children: [],
+    get childNodes() { return this.children; },
+    classList: {
+      add(...cs) { const s = new Set(n.className.split(/\s+/).filter(Boolean)); cs.forEach(c => s.add(c)); n.className = [...s].join(" "); },
+      remove(...cs) { const s = new Set(n.className.split(/\s+/).filter(Boolean)); cs.forEach(c => s.delete(c)); n.className = [...s].join(" "); },
+      toggle(c, on) { if (on) this.add(c); else this.remove(c); },
+      contains(c) { return n.className.split(/\s+/).includes(c); }
+    },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    removeAttribute(k) { delete this.attrs[k]; },
+    append(...kids) { this.children.push(...kids); },
+    replaceChildren(...kids) { this.children = [...kids]; },
+    addEventListener() {},
+    removeEventListener() {},
+    focus() {}
+  };
+  return n;
+}
+function el(tag, cls, txt) { return makeNode(tag, cls, txt); }
+
+const nodes = {};
+for (const id of [
+  "#anti-dialog", "#anti-token", "#anti-token-eye", "#account-subtabs",
+  "#subtab-cursor", "#subtab-antigravity", "#cursor-acct-count", "#anti-acct-count",
+  "#subtab-dot-cursor", "#subtab-dot-antigravity", "#account-count",
+  "#acct-desc", "#acct-tip", "#anti-import", "#anti-login", "#anti-auth-url",
+  "#anti-paste", "#anti-refresh-all", "#anti-export", "#anti-accounts-meta",
+  "#acct-empty", "#anti-account-list"
+]) {
+  nodes[id] = makeNode("div");
+}
+nodes["#account-subtabs"].children = [nodes["#subtab-cursor"], nodes["#subtab-antigravity"]];
+const document = {
+  activeElement: null,
+  querySelector(sel) { return nodes[sel] || null; }
+};
+function render(st) { lastState = st; renderAccounts(st); }
+` + src[start:end] + `
+function flatText(n) {
+  return (n.textContent || "") + (n.children || []).map(flatText).join(" ");
+}
+(async () => {
+  const s1 = {
+    account_order: ["antigravity", "cursor"],
+    anti_accounts: [{id: "a1", email: "u@example.com", current: true, tier: "ULTRA", quotas: [{label: "Gemini", percent: 4, reset_at: 0}]}],
+    cursor_accounts: []
+  };
+  render(s1);
+  if (!flatText(nodes["#anti-account-list"]).includes("4%")) {
+    throw new Error("initial render missing 4%");
+  }
+  const refreshBtn = nodes["#anti-account-list"].children[0].children[2].children[1];
+  let sawBusyInFlight = false;
+  await actAcct(refreshBtn, "refresh:antigravity:a1", async () => {
+    sawBusyInFlight = refreshBtn.disabled && refreshBtn.classList.contains("testing");
+    // Simulate background poll arriving mid-flight: must keep row button spinning.
+    renderAccounts(s1);
+    const midBtn = nodes["#anti-account-list"].children[0].children[2].children[1];
+    if (!midBtn.disabled || !midBtn.classList.contains("testing")) {
+      throw new Error("mid-flight render lost button spinner");
+    }
+    return {
+      account_order: ["antigravity", "cursor"],
+      anti_accounts: [{id: "a1", email: "u@example.com", current: true, tier: "ULTRA", quotas: [{label: "Gemini", percent: 91, reset_at: 0}]}],
+      cursor_accounts: []
+    };
+  });
+  if (!sawBusyInFlight) throw new Error("button was not marked busy during request");
+  const afterRow = flatText(nodes["#anti-account-list"]);
+  if (!afterRow.includes("91%") || afterRow.includes("4%")) {
+    throw new Error("row refresh did not immediately update DOM: " + afterRow);
+  }
+  const afterBtn = nodes["#anti-account-list"].children[0].children[2].children[1];
+  if (afterBtn.disabled || afterBtn.classList.contains("testing")) {
+    throw new Error("button stayed disabled after refresh");
+  }
+
+  // Test refresh-all immediate DOM update too.
+  await actAcct(nodes["#anti-refresh-all"], "", async () => ({
+    account_order: ["antigravity", "cursor"],
+    anti_accounts: [{id: "a1", email: "u@example.com", current: true, tier: "ULTRA", quotas: [{label: "Gemini", percent: 76, reset_at: 0}]}],
+    cursor_accounts: []
+  }));
+  const afterAll = flatText(nodes["#anti-account-list"]);
+  if (!afterAll.includes("76%")) {
+    throw new Error("refresh-all did not immediately update DOM: " + afterAll);
+  }
+  console.log("OK");
+})().catch((e) => { console.error(e.stack || e); process.exit(1); });
+`
+	out, err := exec.Command(node, "--no-warnings", "-e", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node account refresh test failed: %v\n%s", err, out)
+	}
+	if strings.TrimSpace(string(out)) != "OK" {
+		t.Fatalf("unexpected output: %s", out)
+	}
+}

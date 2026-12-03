@@ -93,7 +93,7 @@ curl -fsSL https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/instal
 irm https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/install.ps1 | iex
 ```
 
-安装脚本识别系统和 CPU，按 Release 里的 `SHA256SUMS.txt` 校验后装到当前用户目录，不需要管理员权限。指定版本：`CURSOR_INNER_VERSION=v0.7.2`。
+安装脚本识别系统和 CPU，按 Release 里的 `SHA256SUMS.txt` 校验后装到当前用户目录，不需要管理员权限。指定版本：`CURSOR_INNER_VERSION=v0.7.3`。
 
 <details>
 <summary><b>装到了哪里</b></summary>
@@ -150,8 +150,8 @@ irm https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/install.ps1 |
 配置页五个标签：**模型**、**账号**、**网络**、**通用**、**更新**。网址末尾加上 `#models`、`#accounts`、`#network`、`#general`、`#update` 可以直接打开对应页。
 
 - **模型**：仅支持 Cursor。添加、探测模型和测试；列表里的密钥带“密钥”标签，点击复制；“复制”把配置连同密钥带进添加表单，密钥默认隐藏。分组在列表里按节显示，点组头折叠或展开；组头可以直接添加模型、编辑、删除或用套餐下拉切换“按量付费 / Token Plan”（编辑组里的“套餐”点“添加套餐”维护，编辑时密钥留空表示不改）。表单选组后接口地址、类型、密钥留空即跟随分组；未单独配置的字段使用分组的设置，改动后即成为该模型自定义值（开关旁可点复位）。上下文窗口、最大输出、图片张数上限、图片总量上限（MB）、推理、Fast、缓存键和备用模型均可留空；图片先缩小再发出，超限时按最旧工具图优先省略；备用模型填其它已添加模型名称（逗号分隔）供鉴权失败或限流兜底。上下文窗口和最大输出旁的“?”打开短帮助卡。
-- **账号**：在 **Cursor** 与 **反重力** 两个子标签之间切换，并按最近使用的软件自动把对应子标签排到最前。列表为空时显示“还没有保存的账号。”。上方操作栏提供“添加”“粘贴”“导入当前”“刷新全部”“导出”；点“粘贴”展开输入抽屉并支持“导入”与“导入 JSON”（Cursor 支持 JWT、Cookie、`user_xxx::eyJ...`、JSON 与多行凭据；反重力支持 `1//` refresh token、JSON 与多行导入）；点“添加”发起浏览器授权，提示“在浏览器里完成授权。这个链接也可以复制。”并可点“复制”或“取消”。每行展示订阅档位与剩余配额，可点“切换”“刷新”“删除”；切换会关闭正在运行的对应软件、写好凭据（包括反重力的 WSL 回退文件及系统凭据库）后按当前接管设置重新打开。导出备份只保存在本机。
-- **网络**：代理地址、代理范围（“全局”或“仅官方”）、接管 Cursor、接管 Grok、接管 Codex、接管反重力、TUN 模式、严格模式。代理留空则直连；只写 `主机:端口` 时自动识别 socks5 或 http。“仅官方”包括 Cursor、OpenAI、Grok、x.ai、反重力以及 Google、google.dev、withgoogle.com、gvt1.com 等相关地址。接管反重力时，WSL 模式也会走代理，不改系统或 WSL 设置。TUN 模式同样可按需覆盖反重力（含 WSL）的官方流量。HTTP 代理拦不住 3478 的 STUN/TURN；未开 TUN 时会直连失败或 WebRTC 不可用。需要反重力 Remote Control 时再按需开启仅官方 TUN。cursor-inner 比代理软件先启动时，状态栏显示“等待代理…”，就绪后自动接上，官方流量不会直连。
+- **账号**：在 **Cursor** 与 **反重力** 两个子标签之间切换，并按最近使用的软件自动把对应子标签排到最前。列表为空时显示“还没有保存的账号。”。上方操作栏提供“添加”“粘贴”“导入当前”“刷新全部”“导出”；点“粘贴”展开输入抽屉并支持“导入”与“导入 JSON”（Cursor 支持 JWT、Cookie、`user_xxx::eyJ...`、JSON 与多行凭据；反重力支持 `1//` refresh token、JSON 与多行导入）；点“添加”发起浏览器授权，提示“在浏览器里完成授权。这个链接也可以复制。”并可点“复制”或“取消”。每行展示订阅档位与剩余配额，可点“切换”“刷新”“删除”；点“刷新”或“刷新全部”后原地即时更新档位、余量与当前状态（“刷新全部”与批量导入逐号间隔执行，令牌尚有效时直接复用而不重复换票），无需手动刷新网页；切换会关闭正在运行的对应软件、等待连接收尾后写好凭据（包括反重力的 WSL 挂载目录回退文件与系统凭据库，任一侧写入失败自动回滚避免双端串号）并按当前接管设置重新打开，短时间内连续切换会给出防风控提醒。导出备份只保存在本机。
+- **网络**：代理地址、代理范围（“全局”或“仅官方”）、接管 Cursor、接管 Grok、接管 Codex、接管反重力、TUN 模式、严格模式。代理留空则直连；只写 `主机:端口` 时自动识别 socks5 或 http。“仅官方”包括 Cursor、OpenAI、Grok、x.ai、反重力以及 Google、google.dev、withgoogle.com、g.co、gvt1.com、gvt2.com 与地区登录域 `accounts.google.*` 等相关地址。接管反重力时，WSL 模式也会走代理，不改系统或 WSL 设置。TUN 模式同样可按需覆盖反重力（含 WSL）的官方流量。HTTP 代理拦不住 3478 的 STUN/TURN；未开 TUN 时会直连失败或 WebRTC 不可用。需要反重力 Remote Control 时再按需开启仅官方 TUN。cursor-inner 比代理软件先启动时，状态栏显示“等待代理…”，就绪后自动接上，官方流量不会直连。
 - **通用**：出图、开机启动；Windows 上还有**后台运行**和**通知**。填好 OpenAI 兼容出图接口即可在 Agent 里调用 GenerateImage。
 - **更新**：支持“检查更新”与“更新”。只安装签名有效的版本，热交接期间正在运行的 Cursor 与 Grok 不用重启；验签或健康检查不通过会自动保留当前版本。接管状态下重启 Grok 时会保留你设置的 `SAND_LOCAL_EXEC_ROOT`，并在该目录存在时作为工作目录启动，避免本机 Read/Write 因超出允许根目录被拒绝。
 
@@ -265,7 +265,7 @@ Auto 只在官方模型里选。要使用自定义模型，请在模型列表里
 go test ./...
 ./build.sh windows
 ./build.sh darwin arm64
-VERSION=v0.7.2 ./build.sh linux
+VERSION=v0.7.3 ./build.sh linux
 ```
 
 ## 致谢

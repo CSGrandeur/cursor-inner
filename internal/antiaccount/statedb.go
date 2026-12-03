@@ -232,14 +232,14 @@ func writeFallbackFile(a Account) error {
 	return writeFallbackFileToDir(geminiDir(), a)
 }
 
-// writeFallbackFileToDir 把 OAuth 凭据写入指定 .gemini 目录的 jetski-standalone-oauth-token，
-// 保留原文件里已有的 writer_id。
+// writeFallbackFileToDir 把 OAuth 凭据写入指定 .gemini 目录的 jetski-standalone-oauth-token。
+// 同一账号重刷时保留原 writer_id；切换到不同账号时不沿用旧账号的 writer_id，避免跨号串会话标识。
 func writeFallbackFileToDir(dir string, a Account) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	path := filepath.Join(dir, "jetski-standalone-oauth-token")
-	writerID := readWriterID(path)
+	writerID := readWriterIDForAccount(path, a.Email)
 	raw, err := json.MarshalIndent(buildKeyringDoc(a, writerID), "", "  ")
 	if err != nil {
 		return err
@@ -251,18 +251,75 @@ func writeFallbackFileToDir(dir string, a Account) error {
 	return os.Chmod(path, 0o600)
 }
 
-func readWriterID(path string) string {
+func readWriterIDForAccount(path, email string) string {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return ""
 	}
 	var doc struct {
-		WriterID string `json:"writer_id"`
+		WriterID     string `json:"writer_id"`
+		IDTokenEmail string `json:"id_token_email"`
 	}
 	if json.Unmarshal(raw, &doc) != nil {
 		return ""
 	}
+	prevEmail := normalizeEmail(doc.IDTokenEmail)
+	targetEmail := normalizeEmail(email)
+	if prevEmail != "" && targetEmail != "" && prevEmail != targetEmail {
+		return ""
+	}
 	return strings.TrimSpace(doc.WriterID)
+}
+
+// candidateAppStoragePaths 返回反重力 2.x 的 app_storage.json 候选路径（从 state.vscdb 候选路径上推三级目录）。
+func candidateAppStoragePaths(exePath string) []string {
+	var out []string
+	seen := make(map[string]bool)
+	for _, dbPath := range hostCandidateStateDBPaths(exePath) {
+		root := filepath.Dir(filepath.Dir(filepath.Dir(dbPath)))
+		if root == "" || root == "." {
+			continue
+		}
+		p := filepath.Join(root, "app_storage.json")
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// syncAppStorageAccount 在反重力 2.x 的 app_storage.json 已存在时同步更新最近登录邮箱标记，
+// 消除切号后残留上一账号邮箱与企业 TOS 标记的不一致；文件不存在时静默跳过。
+func syncAppStorageAccount(path, email string) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
+		return nil
+	}
+	_, hasUser := doc["agy.onboarding.lastLoginUsername"]
+	_, hasTos := doc["agy.onboarding.lastLoginIsGcpTos"]
+	if !hasUser && !hasTos {
+		return nil
+	}
+	if strings.TrimSpace(email) != "" {
+		doc["agy.onboarding.lastLoginUsername"] = normalizeEmail(email)
+	}
+	if hasTos {
+		doc["agy.onboarding.lastLoginIsGcpTos"] = "false"
+	}
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return err
+	}
+	out = append(out, '\n')
+	return fsutil.WriteFile(path, out)
 }
 
 type keyringTokenDoc struct {

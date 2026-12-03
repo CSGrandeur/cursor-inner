@@ -70,6 +70,7 @@ type Server struct {
 	// sseSeen 记下打开过 RunInferenceSSE 的 request id：这样的 BidiAppend 一定是本地循环的消息。
 	sseSeen    localLoopSet
 	nativeLoop bool
+	httpKV     kvSlotTable
 }
 
 // Traffic 是顶栏要显示的计数。
@@ -451,7 +452,11 @@ func (s *Server) bidi(w http.ResponseWriter, r *http.Request) {
 			// DeepSeek-V4-Flash-Vision-Exp 的目录 id 被拒。
 			if err == nil && route.ModelID != "" && !s.isCustomModel(route.ModelID) {
 				slog.Debug("官方回合正文含自定义模型 id，仍转发官方", "request", route.RequestID, "model", route.ModelID, "custom", id)
-				withBody(r, body)
+				if next, ok := s.rewriteOfficialBidi(body, plain, r.Header.Get("Content-Encoding"), r.Header.Get("X-Request-Id"), r.Header.Get("X-Original-Request-Id")); ok {
+					applyRewrittenBody(r, next)
+				} else {
+					withBody(r, body)
+				}
 				s.forward(w, r)
 				return
 			}
@@ -473,7 +478,15 @@ func (s *Server) bidi(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "local model was not answered locally", http.StatusBadGateway)
 			return
 		}
-		withBody(r, body)
+		if err == nil {
+			if next, ok := s.rewriteOfficialBidi(body, plain, r.Header.Get("Content-Encoding"), r.Header.Get("X-Request-Id"), r.Header.Get("X-Original-Request-Id")); ok {
+				applyRewrittenBody(r, next)
+			} else {
+				withBody(r, body)
+			}
+		} else {
+			withBody(r, body)
+		}
 		s.forward(w, r)
 		return
 	}
@@ -491,7 +504,7 @@ func (s *Server) runSSE(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Debug("RunSSE 解析失败，转发官方", "error", err)
 		withBody(r, body)
-		s.forward(w, r)
+		s.forwardOfficialRunSSE(w, r, id)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
@@ -507,7 +520,7 @@ func (s *Server) runSSE(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		withBody(r, body)
-		s.forward(w, r)
+		s.forwardOfficialRunSSE(w, r, id)
 		return
 	}
 	slog.Debug("RunSSE 由本地模型回答", "request", id, "model", session.Model.DisplayName)

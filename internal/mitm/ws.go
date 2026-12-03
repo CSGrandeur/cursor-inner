@@ -182,10 +182,14 @@ func (s *Server) watchOfficial(client, up net.Conn, buffered []byte, runID, requ
 		slog.Debug("官方不可用且不是本地模型，断开连接", "request", requestID)
 		return
 	}
-	if id := leakedModel(buffered, s.entries()); id != "" {
-		slog.Error("自定义模型的对话没有留在本机，已断开，不交给官方", "model", id)
-		return
+	if !s.hasOfficialRunInWSBuffer(buffered) {
+		if id := leakedModel(buffered, s.entries()); id != "" {
+			slog.Error("自定义模型的对话没有留在本机，已断开，不交给官方", "model", id)
+			return
+		}
 	}
+	var wsKV kvSlotTable
+	buffered = s.rewriteOfficialWSBuffer(buffered, &wsKV, runID, requestID)
 	var upMu, clientMu sync.Mutex
 	writeUp := func(p []byte) error {
 		if len(p) == 0 {
@@ -237,6 +241,12 @@ func (s *Server) watchOfficial(client, up net.Conn, buffered []byte, runID, requ
 				return
 			}
 			last.touch()
+			if op == 0x1 || op == 0x2 {
+				sf := protox.ClassifyAgentPayload(payload)
+				if sf.Kind == "agent" && len(sf.Message) > 0 {
+					s.noteOfficialServerMessage(sf.Message, &wsKV, sf.RequestID, sf.RunID, runID, requestID)
+				}
+			}
 			if id, ok := turnEnded(payload); ok {
 				official.end(id)
 			}
@@ -326,6 +336,9 @@ func (s *Server) watchOfficial(client, up net.Conn, buffered []byte, runID, requ
 			markRun(officialRun, id, frame.RunID, frame.RequestID)
 			for _, earlier := range dropHeld(held, frame) {
 				_ = writeUp(earlier)
+			}
+			if nextPayload, ok := s.rewriteOfficialWSPayload(payload, frame, &wsKV, id, metaReq[frame.RunID]); ok {
+				raw = wsClientFrameBytes(op, nextPayload)
 			}
 			_ = writeUp(raw)
 		default:

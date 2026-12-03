@@ -28,3 +28,25 @@ func TestScopeDefaultsToOfficial(t *testing.T) {
 		t.Fatal("missing/unknown scope must render as official")
 	}
 }
+
+// 界面禁止彩色左边框条与行内彩色渐变底色。
+func TestAccountRowsHaveNoColoredSideStripeOrGradient(t *testing.T) {
+	src := pageSource(t)
+	styleStart := strings.Index(src, "<style>")
+	styleEnd := strings.Index(src, "</style>")
+	if styleStart < 0 || styleEnd < styleStart {
+		t.Fatal("style block missing")
+	}
+	css := src[styleStart:styleEnd]
+	for _, banned := range []string{
+		"border-left:",
+		"border-inline-start:",
+		"inset 2.5px 0 0",
+		"linear-gradient(",
+		"switch-ready",
+	} {
+		if strings.Contains(css, banned) {
+			t.Fatalf("style block contains banned side-stripe/gradient rule %q", banned)
+		}
+	}
+}

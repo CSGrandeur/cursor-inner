@@ -76,7 +76,13 @@ func (f *fakeAnti) AntiAccountRemove(id string) error {
 	return nil
 }
 func (f *fakeAnti) AntiAccountRefresh(_ context.Context, id string) (AntiAccountView, error) {
-	return AntiAccountView{ID: id, Email: "one@example.com", Tier: "PRO"}, nil
+	updated := AntiAccountView{ID: id, Email: "one@example.com", Tier: "ULTRA", Quotas: []AntiQuotaView{{Label: "Gemini", Percent: 95}}}
+	for i := range f.accounts {
+		if f.accounts[i].ID == id {
+			f.accounts[i] = updated
+		}
+	}
+	return updated, nil
 }
 func (f *fakeAnti) AntiAccountRefreshAll(context.Context) (int, int, error) {
 	return f.refreshOK, f.refreshFail, f.refreshErr
@@ -120,7 +126,13 @@ func (f *fakeAnti) CursorAccountRemove(id string) error {
 	return nil
 }
 func (f *fakeAnti) CursorAccountRefresh(_ context.Context, id string) (AntiAccountView, error) {
-	return AntiAccountView{ID: id, Email: "cur@example.com", Tier: "ULTRA"}, nil
+	updated := AntiAccountView{ID: id, Email: "cur@example.com", Tier: "ULTRA", Quotas: []AntiQuotaView{{Label: "Plan", Percent: 99}}}
+	for i := range f.cursorAccs {
+		if f.cursorAccs[i].ID == id {
+			f.cursorAccs[i] = updated
+		}
+	}
+	return updated, nil
 }
 func (f *fakeAnti) CursorAccountRefreshAll(context.Context) (int, int, error) {
 	return len(f.cursorAccs), 0, nil
@@ -195,9 +207,41 @@ func TestAccountRoutesForBothAntigravityAndCursor(t *testing.T) {
 		t.Fatalf("unexpected refresh-all response: %+v", res)
 	}
 
+	recRef := httptest.NewRecorder()
+	h.ServeHTTP(recRef, newLocalReq(http.MethodPost, "/api/antigravity/accounts/a1/refresh", nil))
+	if recRef.Code != http.StatusOK {
+		t.Fatalf("anti refresh status=%d body=%s", recRef.Code, recRef.Body.String())
+	}
+	var refBody struct {
+		Email string `json:"email"`
+		Tier  string `json:"tier"`
+		State View   `json:"state"`
+	}
+	if err := json.Unmarshal(recRef.Body.Bytes(), &refBody); err != nil {
+		t.Fatal(err)
+	}
+	if refBody.Tier != "ULTRA" || len(refBody.State.AntiAccounts) != 1 || refBody.State.AntiAccounts[0].Quotas[0].Percent != 95 {
+		t.Fatalf("anti refresh must return updated state immediately: %+v", refBody)
+	}
+
+	recCurRef := httptest.NewRecorder()
+	h.ServeHTTP(recCurRef, newLocalReq(http.MethodPost, "/api/cursor/accounts/c1/refresh", nil))
+	if recCurRef.Code != http.StatusOK {
+		t.Fatalf("cursor refresh status=%d body=%s", recCurRef.Code, recCurRef.Body.String())
+	}
+	var curRefBody struct {
+		State View `json:"state"`
+	}
+	if err := json.Unmarshal(recCurRef.Body.Bytes(), &curRefBody); err != nil {
+		t.Fatal(err)
+	}
+	if len(curRefBody.State.CursorAccounts) != 1 || curRefBody.State.CursorAccounts[0].Quotas[0].Percent != 99 {
+		t.Fatalf("cursor refresh must return updated state immediately: %+v", curRefBody)
+	}
+
 	recImp := httptest.NewRecorder()
 	h.ServeHTTP(recImp, newLocalReq(http.MethodPost, "/api/cursor/accounts/import-json", []byte(`[{"refresh_token":"jwt"}]`)))
-	if recImp.Code != http.StatusOK || !strings.Contains(recImp.Body.String(), `"cur@example.com"`) {
+	if recImp.Code != http.StatusOK || !strings.Contains(recImp.Body.String(), `"cur@example.com"`) || !strings.Contains(recImp.Body.String(), `"state":{`) {
 		t.Fatalf("cursor import-json status=%d body=%s", recImp.Code, recImp.Body.String())
 	}
 

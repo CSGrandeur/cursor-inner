@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto/sha256"
 	"log/slog"
 	"strings"
 	"sync"
@@ -41,9 +42,11 @@ type Hub struct {
 	aliases  map[string]*finished // transport aliases; never replace a slot binding
 	// byConv 按会话记最近一条答完的 run。客户端 resume 时经常换一个新的 request id
 	// （不带 X-Original-Request-Id），只按 id 找会把这条当成新的一轮，客户端拿不到 checkpoint。
-	byConv  map[string]*finished
-	lookup  func(id string) (config.Model, bool)
-	history *History
+	byConv      map[string]*finished
+	lookup      func(id string) (config.Model, bool)
+	history     *History
+	repairs     sync.Map // string(oldID) -> cachedRepair
+	repairedIDs sync.Map // string(newID) -> struct{}
 }
 
 func New(lookup func(id string) (config.Model, bool), history *History) *Hub {
@@ -506,4 +509,79 @@ func modelID(run *cursorpb.AgentRunRequest) string {
 		id = id[:i]
 	}
 	return id
+}
+
+func (h *Hub) HasHistory() bool {
+	return h != nil && h.history != nil
+}
+
+func (h *Hub) HasBlob(id []byte) bool {
+	return h != nil && h.history != nil && h.history.HasBlob(id)
+}
+
+func (h *Hub) GetBlob(id []byte) ([]byte, bool) {
+	if h == nil || h.history == nil {
+		return nil, false
+	}
+	return h.history.GetBlob(id)
+}
+
+func (h *Hub) IsRepairedBlob(id []byte) bool {
+	if h == nil || len(id) != 32 {
+		return false
+	}
+	_, ok := h.repairedIDs.Load(string(id))
+	return ok
+}
+
+// RepairOfficialRoot checks whether oldID in local history is a legacy custom-model
+// root message that would fail official schema validation, persists the repaired
+// JSON under its new SHA-256 blob ID, and returns newID.
+func (h *Hub) RepairOfficialRoot(oldID []byte) ([]byte, bool) {
+	if h == nil || h.history == nil || len(oldID) != 32 {
+		return nil, false
+	}
+	key := string(oldID)
+	if v, ok := h.repairs.Load(key); ok {
+		entry := v.(cachedRepair)
+		if !entry.changed {
+			return nil, false
+		}
+		out := make([]byte, 32)
+		copy(out, entry.newID[:])
+		return out, true
+	}
+	raw, exists := h.history.GetBlob(oldID)
+	if !exists {
+		return nil, false
+	}
+	fixed, changed := RepairRootJSON(raw)
+	if !changed {
+		h.repairs.Store(key, cachedRepair{changed: false})
+		return nil, false
+	}
+	sum := sha256.Sum256(fixed)
+	_ = h.history.PutBlob(sum[:], fixed)
+	h.repairedIDs.Store(string(sum[:]), struct{}{})
+	h.repairs.Store(key, cachedRepair{changed: true, newID: sum})
+	out := make([]byte, 32)
+	copy(out, sum[:])
+	return out, true
+}
+
+func (h *Hub) RepairedBlobByOldData(oldData []byte) ([]byte, bool) {
+	if h == nil || len(oldData) == 0 {
+		return nil, false
+	}
+	sum := sha256.Sum256(oldData)
+	if v, ok := h.repairs.Load(string(sum[:])); ok {
+		entry := v.(cachedRepair)
+		if entry.changed {
+			if fixed, ok := h.GetBlob(entry.newID[:]); ok {
+				return fixed, true
+			}
+		}
+		return nil, false
+	}
+	return RepairRootJSON(oldData)
 }

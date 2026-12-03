@@ -43,7 +43,10 @@ func secretToolStore(collection string, payload []byte) error {
 }
 
 func keyringWrite(a Account) error {
-	payload := keyringPayload(a)
+	return keyringWriteRaw(keyringPayload(a))
+}
+
+func keyringWriteRaw(payload []byte) error {
 	loginErr := secretToolStore("/org/freedesktop/secrets/collection/login", payload)
 	defaultErr := secretToolStore("", payload)
 	if loginErr != nil && defaultErr != nil {

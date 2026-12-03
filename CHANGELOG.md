@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-03
+
+### Changed
+
+- Account rows in the **Accounts** tab now use a clean neutral layout without colored side stripes or background gradients.
+- **Refresh all** and batch imports now run sequentially with spaced intervals, reuse unexpired access tokens during quota checks, wait for previous app connections to finish closing before reopening on switch, and warn before rapid back-to-back switches.
+- Official-only proxy scope now also covers `g.co`, `gvt2.com`, and regional `accounts.google.*` sign-in hosts.
+
+### Fixed
+
+- Switching from a custom model back to an official model—including in forked chats and earlier chats where a custom model read images—no longer fails with a server error.
+- Clicking **Refresh**, **Refresh all**, or other account actions in **Accounts** now updates quotas, tiers, and active status immediately without requiring a browser page reload.
+- Switching Antigravity accounts on Windows + WSL now resolves `.gemini` directories linked onto mounted WSL volumes, updates Antigravity 2.x's stored last-login email, and rolls back local credentials if writing into WSL fails so host and WSL never stay on different accounts.
+
 ## [0.7.2] - 2026-12-01
 
 ### Changed
@@ -708,7 +722,8 @@ First public release.
 - On Windows, launching from Explorer, the Start menu or at login opens a classic console window so the taskbar shows the cursor-inner icon.
 - One-line installers: `install.sh` for macOS and Linux, `install.ps1` for Windows, both verifying SHA-256 checksums.
 
-[Unreleased]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.3...HEAD
+[0.7.3]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/CSGrandeur/cursor-inner/compare/v0.6.5...v0.7.0

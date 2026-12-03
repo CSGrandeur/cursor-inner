@@ -29,5 +29,5 @@ func activeWSLGeminiDir() (distro, geminiPath string) {
 	if home == "" {
 		return distro, ""
 	}
-	return distro, filepath.Join(home, ".gemini")
+	return distro, resolveWSLGeminiDir(distroRoot, home)
 }

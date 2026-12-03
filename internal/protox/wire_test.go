@@ -76,6 +76,37 @@ func TestMergePlainKeepsEndStreamTrailer(t *testing.T) {
 	}
 }
 
+func TestRewriteChildrenPreservesUnknownWireTypes(t *testing.T) {
+	var msg []byte
+	msg = AppendVarint(msg, 10, 42)
+	msg = append(msg, byte(11<<3|1), 1, 2, 3, 4, 5, 6, 7, 8)
+	msg = AppendString(msg, 1, "before")
+	msg = append(msg, byte(12<<3|5), 9, 10, 11, 12)
+	msg = AppendString(msg, 2, "keep")
+
+	rewritten, ok := RewriteChildren(msg, 1, func(raw []byte) ([]byte, bool) {
+		if string(raw) == "before" {
+			return []byte("after!"), true
+		}
+		return raw, false
+	})
+	if !ok {
+		t.Fatal("expected rewrite")
+	}
+	if len(rewritten) != len(msg) {
+		t.Fatalf("same-length replacement changed total bytes: %d vs %d", len(rewritten), len(msg))
+	}
+	if got := StringField(rewritten, 1); got != "after!" {
+		t.Fatalf("field 1 = %q", got)
+	}
+	if got := StringField(rewritten, 2); got != "keep" {
+		t.Fatalf("field 2 = %q", got)
+	}
+	if v, ok := VarintField(rewritten, 10); !ok || v != 42 {
+		t.Fatalf("varint 10 = %d, %v", v, ok)
+	}
+}
+
 type testFrame struct {
 	flags   byte
 	payload []byte
