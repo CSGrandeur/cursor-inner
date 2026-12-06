@@ -361,6 +361,8 @@ func probeTargetFor(bridge string) string {
 	switch bridge {
 	case "antigravity":
 		return "daily-cloudcode-pa.googleapis.com:443"
+	case "gemini":
+		return "gemini.google.com:443"
 	case "codex":
 		return "api.openai.com:443"
 	default:

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-06
+
+### Added
+
+- Added **Take over Gemini** on **Network** and **Open Gemini** in the top bar to launch and route Google Gemini Desktop under the configured proxy, including quit confirmation and next-launch session restore.
+
+### Changed
+
+- Official-only proxy scope now also covers `accounts.youtube.com` for Google sign-in session checks.
+
 ## [0.7.3] - 2026-12-03
 
 ### Changed
@@ -722,7 +732,8 @@ First public release.
 - On Windows, launching from Explorer, the Start menu or at login opens a classic console window so the taskbar shows the cursor-inner icon.
 - One-line installers: `install.sh` for macOS and Linux, `install.ps1` for Windows, both verifying SHA-256 checksums.
 
-[Unreleased]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.3...HEAD
+[Unreleased]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.4...HEAD
+[0.7.4]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.0...v0.7.1

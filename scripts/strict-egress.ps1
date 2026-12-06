@@ -40,7 +40,7 @@ $stateFile = Join-Path $home2 'strict-egress.json'
 $installed = Join-Path $home2 'strict-egress.ps1'
 # ---- 官方端点清单（两份脚本里保持一致）----
 $OfficialSuffixes = @('grok.com', 'grok.bot', 'x.ai', 'spacexai.com', 'cursor.com', 'cursor.sh', 'cursorapi.com', 'cursor-cdn.com', 'cursorvm.com', 'anysphere.co', 'cursor.spacex.com', 'cursor-staging.spacex.com', 'openai.com', 'chatgpt.com', 'oaistatic.com', 'oaiusercontent.com', 'oaistatsig.com', 'google', 'goog', 'google.com', 'google.dev', 'withgoogle.com', 'googleapis.com', 'googleusercontent.com', 'gstatic.com', 'gvt1.com', 'gvt2.com', 'g.co')
-$OfficialExactHosts = @('agent-stores.s3.us-east-1.amazonaws.com', 'workoscdn.com', 'cursor.blob.core.windows.net')
+$OfficialExactHosts = @('agent-stores.s3.us-east-1.amazonaws.com', 'workoscdn.com', 'cursor.blob.core.windows.net', 'accounts.youtube.com')
 $OfficialHosts = @(
   'grok.com', 'www.grok.com', 'accounts.grok.com', 'assets.grok.com', 'api.grok.com', 'pages.grok.bot',
   'x.ai', 'www.x.ai', 'api.x.ai', 'accounts.x.ai', 'auth.x.ai', 'console.x.ai', 'docs.x.ai', 'grok.x.ai', 'cdn.x.ai',
@@ -50,7 +50,7 @@ $OfficialHosts = @(
   'marketplace.cursorapi.com', 'cursor-cdn.com', 'anysphere.co',
   'openai.com', 'api.openai.com', 'auth.openai.com', 'chatgpt.com', 'ab.chatgpt.com', 'chat.openai.com',
   'oaistatic.com', 'cdn.oaistatic.com', 'oaiusercontent.com', 'oaistatsig.com',
-  'antigravity.google', 'auth.cloud.google', 'antigravity.google.com', 'ai.google.dev', 'googleapis.com', 'oauth2.googleapis.com', 'accounts.google.com', 'gstatic.com'
+  'antigravity.google', 'auth.cloud.google', 'antigravity.google.com', 'gemini.google.com', 'play.google.com', 'ai.google.dev', 'googleapis.com', 'oauth2.googleapis.com', 'accounts.google.com', 'gstatic.com'
 )
 foreach ($region in 'us', 'eu', 'ap') { foreach ($n in 1..30) { $OfficialHosts += "$region$n.cursorvm.com" } }
 $OfficialHosts += $OfficialExactHosts

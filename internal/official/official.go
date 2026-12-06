@@ -63,6 +63,7 @@ var Hosts = []string{
 	"agent-stores.s3.us-east-1.amazonaws.com", // Grok Bot 的 agent store
 	"workoscdn.com",                // 登录页资源（只见过裸域名）
 	"cursor.blob.core.windows.net", // Cursor 远程服务器包下载（serverDownloadUrlTemplate）
+	"accounts.youtube.com",         // Google/Gemini 登录态同步（SetSID / CheckConnection），不收整站 youtube.com
 }
 
 // alsoProxy 是用来解析官方域名的 DoH 服务。严格模式和泄漏检查脚本经 Grok 的代理地址查询它们，

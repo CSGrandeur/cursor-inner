@@ -29,6 +29,7 @@ type fake struct {
 	openedGrok        bool
 	openedCodex       bool
 	openedAntigravity bool
+	openedGemini      bool
 	discover          []string
 	discoverErr       error
 	discoverType      string
@@ -63,6 +64,9 @@ func (f *fake) SetTakeover(target string, enabled bool) error {
 		return nil
 	case "antigravity":
 		f.view.TakeoverAntigravity = enabled
+		return nil
+	case "gemini":
+		f.view.TakeoverGemini = enabled
 		return nil
 	}
 	f.takeover = enabled
@@ -200,6 +204,7 @@ func (f *fake) OpenCursor() error      { f.opened = true; return nil }
 func (f *fake) OpenGrok() error        { f.openedGrok = true; return nil }
 func (f *fake) OpenCodex() error       { f.openedCodex = true; return nil }
 func (f *fake) OpenAntigravity() error { f.openedAntigravity = true; return nil }
+func (f *fake) OpenGemini() error      { f.openedGemini = true; return nil }
 func (f *fake) OpenLogs() error        { return nil }
 func (f *fake) RunLeakCheck() error    { return nil }
 
@@ -242,6 +247,20 @@ func TestOpenAntigravityEndpoint(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != 200 || !f.openedAntigravity {
 		t.Fatalf("status %d opened %v", res.StatusCode, f.openedAntigravity)
+	}
+}
+
+func TestOpenGeminiEndpoint(t *testing.T) {
+	f := &fake{}
+	srv := httptest.NewServer(Handler(f))
+	defer srv.Close()
+	res, err := http.Post(srv.URL+"/api/gemini", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 || !f.openedGemini {
+		t.Fatalf("status %d opened %v", res.StatusCode, f.openedGemini)
 	}
 }
 
@@ -481,7 +500,7 @@ func TestPageAndAutostartToggle(t *testing.T) {
 	body := make([]byte, 1<<20)
 	n, _ := res.Body.Read(body)
 	page := string(body[:n])
-	if !strings.Contains(page, "开机启动") || !strings.Contains(page, ">接管 Cursor<") || !strings.Contains(page, ">接管 Grok<") || !strings.Contains(page, ">接管 Codex<") || !strings.Contains(page, ">接管反重力<") || !strings.Contains(page, "reveal-key") || !strings.Contains(page, "::-ms-reveal") || !strings.Contains(page, "上次测试") || !strings.Contains(page, "/icon.svg") || !strings.Contains(page, `id="image-url"`) || !strings.Contains(page, `name="context_window"`) || !strings.Contains(page, `id="open-cursor"`) || !strings.Contains(page, `id="open-grok"`) || !strings.Contains(page, `id="open-codex"`) || !strings.Contains(page, `id="open-antigravity"`) || !strings.Contains(page, `id="form-clear"`) || !strings.Contains(page, `data-i18n-tip="tipModel"`) || !strings.Contains(page, `data-help="context"`) || !strings.Contains(page, `data-help="maxOut"`) || !strings.Contains(page, `href="https://github.com/CSGrandeur/cursor-inner"`) {
+	if !strings.Contains(page, "开机启动") || !strings.Contains(page, ">接管 Cursor<") || !strings.Contains(page, ">接管 Grok<") || !strings.Contains(page, ">接管 Codex<") || !strings.Contains(page, ">接管反重力<") || !strings.Contains(page, ">接管 Gemini<") || !strings.Contains(page, "reveal-key") || !strings.Contains(page, "::-ms-reveal") || !strings.Contains(page, "上次测试") || !strings.Contains(page, "/icon.svg") || !strings.Contains(page, `id="image-url"`) || !strings.Contains(page, `name="context_window"`) || !strings.Contains(page, `id="open-cursor"`) || !strings.Contains(page, `id="open-grok"`) || !strings.Contains(page, `id="open-codex"`) || !strings.Contains(page, `id="open-antigravity"`) || !strings.Contains(page, `id="open-gemini"`) || !strings.Contains(page, `id="form-clear"`) || !strings.Contains(page, `data-i18n-tip="tipModel"`) || !strings.Contains(page, `data-help="context"`) || !strings.Contains(page, `data-help="maxOut"`) || !strings.Contains(page, `href="https://github.com/CSGrandeur/cursor-inner"`) {
 		t.Fatalf("page missing sections n=%d head=%q", n, page[:min(180, n)])
 	}
 	req, _ := http.NewRequest(http.MethodPut, srv.URL+"/api/autostart", strings.NewReader(`{"enabled":true}`))
@@ -526,6 +545,16 @@ func TestPageAndAutostartToggle(t *testing.T) {
 	defer resA.Body.Close()
 	if resA.StatusCode != 200 || !f.view.TakeoverAntigravity {
 		t.Fatalf("antigravity takeover status %d stored %v", resA.StatusCode, f.view.TakeoverAntigravity)
+	}
+	reqG, _ := http.NewRequest(http.MethodPut, srv.URL+"/api/takeover", strings.NewReader(`{"target":"gemini","enabled":true}`))
+	reqG.Header.Set("Content-Type", "application/json")
+	resG, err := http.DefaultClient.Do(reqG)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resG.Body.Close()
+	if resG.StatusCode != 200 || !f.view.TakeoverGemini {
+		t.Fatalf("gemini takeover status %d stored %v", resG.StatusCode, f.view.TakeoverGemini)
 	}
 }
 func (f *fake) SetStrictEgress(enabled bool) error { f.strict = &enabled; return nil }

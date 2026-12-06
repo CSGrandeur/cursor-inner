@@ -45,7 +45,7 @@ func TestWindowsBuildStartsNoBareConsoleTool(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, pkgDir := range []string{"../grokbot", "../codexbot", "../antigravitylaunch"} {
+	for _, pkgDir := range []string{"../grokbot", "../codexbot", "../antigravitylaunch", "../geminilaunch"} {
 		entries, err := os.ReadDir(pkgDir)
 		if err != nil {
 			t.Fatal(err)

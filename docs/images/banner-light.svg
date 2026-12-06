@@ -21,7 +21,7 @@
   <rect x="644" y="52" width="564" height="96" rx="15" fill="#ffffff" stroke="#e2e0da" stroke-width="1.5"/>
   <rect x="666" y="70" width="72" height="24" rx="12" fill="#fde8e0" stroke="#e94a1c" stroke-width="1.2"/>
   <text x="702" y="86" text-anchor="middle" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#e94a1c">NO-TUN</text>
-  <text x="750" y="87" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="16.5" font-weight="600" fill="#151514">Codex · Antigravity (+WSL) · Cursor · Grok</text>
+  <text x="750" y="87" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="600" fill="#151514">Codex · Antigravity (+WSL) · Cursor · Grok · Gemini</text>
   <text x="666" y="124" font-family="ui-monospace, 'Cascadia Mono', 'JetBrains Mono', SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" fill="#e94a1c">127.0.0.1<tspan fill="#9a968e">  ──▶  </tspan><tspan fill="#151514">socks5 / http</tspan></text>
   <text x="1186" y="124" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" fill="#67645e">Official only · Global</text>
 

@@ -42,7 +42,7 @@ func (a *App) Freeze(on bool) {
 
 // ReleaseBridge / ReclaimBridge 交出、收回 Grok / Codex / Antigravity 代理桥的监听。
 func (a *App) ReleaseBridge() error {
-	bridges := []*grokbot.Bridge{&a.bridge, &a.codexBridge, &a.antiBridge}
+	bridges := []*grokbot.Bridge{&a.bridge, &a.codexBridge, &a.antiBridge, &a.geminiBridge}
 	for i, br := range bridges {
 		if err := br.Release(); err != nil {
 			for j := i - 1; j >= 0; j-- {
@@ -56,7 +56,7 @@ func (a *App) ReleaseBridge() error {
 
 func (a *App) ReclaimBridge() error {
 	var firstErr error
-	for _, br := range []*grokbot.Bridge{&a.bridge, &a.codexBridge, &a.antiBridge} {
+	for _, br := range []*grokbot.Bridge{&a.bridge, &a.codexBridge, &a.antiBridge, &a.geminiBridge} {
 		if err := br.Reclaim(); err != nil && firstErr == nil {
 			firstErr = err
 		}

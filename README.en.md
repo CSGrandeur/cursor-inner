@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><sub>Route Codex, Antigravity, Cursor & Grok through your proxy without TUN · Switch Cursor & Antigravity accounts · Run your own models in Cursor</sub></p>
+<p align="center"><sub>Route Codex, Antigravity, Cursor, Grok & Gemini through your proxy without TUN · Switch Cursor & Antigravity accounts · Run your own models in Cursor</sub></p>
 
 <p align="center">
   <a href="https://github.com/CSGrandeur/cursor-inner/releases/latest"><img src="https://img.shields.io/github/v/release/CSGrandeur/cursor-inner?style=flat-square&color=ff5a2b&label=release" alt="Release"></a>
@@ -34,7 +34,7 @@ cursor-inner runs locally on your machine and brings three everyday workflows in
   <tr>
     <td width="33.3%" valign="top">
       <p><b>1. No-TUN app proxy</b></p>
-      <p>Enter one outbound proxy (<code>socks5</code> / <code>http</code>) to route <b>Codex</b>, <b>Antigravity</b>, <b>Cursor</b>, and <b>Grok</b> without a system TUN, system proxy edits, or <code>hosts</code> changes.</p>
+      <p>Enter one outbound proxy (<code>socks5</code> / <code>http</code>) to route <b>Codex</b>, <b>Antigravity</b>, <b>Cursor</b>, <b>Grok</b>, and <b>Gemini</b> without a system TUN, system proxy edits, or <code>hosts</code> changes.</p>
       <ul>
         <li><b>Covers WSL mode</b>: Antigravity's WSL language server and remote downloads go through your proxy automatically without touching system or WSL config files.</li>
         <li><b>Official-only by default</b>: sends only OpenAI, Antigravity, Google, Cursor, and x.ai hosts via proxy while keeping LAN and other apps direct, with Global and official-only TUN / Strict fallback.</li>
@@ -93,7 +93,7 @@ curl -fsSL https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/instal
 irm https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/install.ps1 | iex
 ```
 
-The installer detects your OS and CPU, verifies `SHA256SUMS.txt` from the release, and installs for the current user without administrator rights. Pin a version with `CURSOR_INNER_VERSION=v0.7.3`.
+The installer detects your OS and CPU, verifies `SHA256SUMS.txt` from the release, and installs for the current user without administrator rights. Pin a version with `CURSOR_INNER_VERSION=v0.7.4`.
 
 <details>
 <summary><b>Where it is installed</b></summary>
@@ -138,8 +138,8 @@ The binaries are not code-signed. The install script is not blocked by SmartScre
 
 ## Usage
 
-1. Run cursor-inner to open the settings page. **Open Cursor**, **Open Codex**, **Open Grok**, and **Open Antigravity** in the top bar launch those apps directly under current takeover settings without quitting cursor-inner.
-2. If you only want Codex, Antigravity, or Grok to route through your proxy without turning on system TUN, set your outbound proxy on **Network** and enable the corresponding takeover switches (Official only by default).
+1. Run cursor-inner to open the settings page. **Open Cursor**, **Open Codex**, **Open Grok**, **Open Antigravity**, and **Open Gemini** in the top bar launch those apps directly under current takeover settings without quitting cursor-inner.
+2. If you only want Codex, Antigravity, Grok, or Gemini to route through your proxy without turning on system TUN, set your outbound proxy on **Network** and enable the corresponding takeover switches (Official only by default).
 3. To manage multiple sessions, switch to **Accounts** and add, import, or switch **Cursor** and **Antigravity** accounts.
 4. To bring custom models into Cursor, configure endpoints or **New group** on **Models**, use **Discover models** if needed, verify capabilities with **Test**, and pick the model inside Cursor. While Cursor is open, it refreshes its model list roughly every 5 minutes when focused; to see new entries immediately, click **Refresh model list** in Cursor Settings → Models, or run Reload Window.
 5. Click **Quit** when done. On Windows, closing the window only hides cursor-inner to the notification area; quit from the tray menu. Cursor's original proxy settings are restored automatically. Quitting asks once before closing taken-over child apps ("Don't ask again" skips later prompts) while leaving independent windows alone, and the next launch offers **Restore** or **Dismiss** at the top.
@@ -151,7 +151,7 @@ The settings page has five tabs: **Models**, **Accounts**, **Network**, **Genera
 
 - **Models**: Cursor only. Add, discover, test, copy (filling the form with key masked), and organize models into collapsible groups. Group headers offer plan switching when multiple plans are maintained via **Add plan** (leaving key blank while editing keeps the stored value). Fields left unset follow the group; editing one marks it custom with a per-row reset. Context window, max output, max images, image total (MB), reasoning, Fast, cache key, and comma-separated fallback model names are optional; `?` beside Context window and Max output opens quick reference help cards.
 - **Accounts**: switches cleanly between **Cursor** and **Antigravity** subtabs, ordered automatically so whichever app was active most recently stays first. An empty list reads "No saved accounts yet.". The toolbar provides Add, Paste, Import current, Refresh all, and Export, with Import and Import JSON inside the paste drawer (Cursor accepts JWT, session cookie, `user_xxx::eyJ...`, JSON, and multi-line tokens; Antigravity accepts `1//` refresh tokens, JSON, and multi-line lists). Clicking Add opens browser authorization showing "Finish signing in in the browser. You can also copy this link." alongside Copy and Cancel. Rows show subscription tiers and quota bars with Switch, Refresh, and Remove actions; Refresh and Refresh all update tiers, quotas, and active status in place immediately without reloading the page (batch refreshes and imports run sequentially with spaced intervals, reusing valid tokens instead of re-minting every time). Switching closes a running instance, waits for active connections to close, writes credentials (including Antigravity WSL mounted fallback directories and OS keyrings, rolling back automatically if any target fails so host and WSL never diverge), and reopens it with active takeover settings, warning when switching again within 90 seconds. Export files stay local.
-- **Network**: outbound proxy address, proxy scope (Global or Official only), Take over Cursor, Take over Grok, Take over Codex, Take over Antigravity, TUN mode, and Strict mode. An empty address connects directly; a bare `host:port` is auto-detected as socks5 or http. Official only includes Cursor, OpenAI, Grok, x.ai, Antigravity, and Google-related addresses (such as google.dev, withgoogle.com, g.co, gvt1.com, gvt2.com, and regional `accounts.google.*` sign-in hosts), and covers Antigravity's WSL mode without editing system or WSL settings. TUN mode can likewise cover official Antigravity traffic (including WSL) when needed. HTTP proxies cannot intercept STUN/TURN on port 3478; without TUN those sessions fail or WebRTC is unavailable. Turn on official-only TUN when you need Antigravity Remote Control. If cursor-inner starts before your proxy software, the status bar displays "Waiting for proxy…" and connects automatically once listening; official traffic never leaks direct while waiting.
+- **Network**: outbound proxy address, proxy scope (Global or Official only), Take over Cursor, Take over Grok, Take over Codex, Take over Antigravity, Take over Gemini (Sets proxy env and flags on Gemini Desktop; never starts it.), TUN mode, and Strict mode. An empty address connects directly; a bare `host:port` is auto-detected as socks5 or http. Official only includes Cursor, OpenAI, Grok, x.ai, Antigravity, Gemini, and Google-related addresses (such as google.dev, withgoogle.com, g.co, gvt1.com, gvt2.com, `accounts.youtube.com`, and regional `accounts.google.*` sign-in hosts), and covers Antigravity's WSL mode without editing system or WSL settings. Because Gemini Desktop rejects `--proxy-server` on the command line, takeover sets its per-process proxy environment and disables QUIC while its web view uses the system proxy or official-only TUN. TUN mode can likewise cover official Antigravity (including WSL) and Gemini traffic when needed. HTTP proxies cannot intercept STUN/TURN on port 3478; without TUN those sessions fail or WebRTC is unavailable. Turn on official-only TUN when you need Antigravity Remote Control. If cursor-inner starts before your proxy software, the status bar displays "Waiting for proxy…" and connects automatically once listening; official traffic never leaks direct while waiting.
 - **General**: image generation endpoint (OpenAI-compatible `GenerateImage`) and start at login, plus **Run in background** and **Notifications** on Windows.
 - **Update**: **Check for updates** and **Update**. Installs only signed releases; Cursor and Grok keep running across port handover and failed checks roll back automatically. Restarting Grok under takeover keeps your `SAND_LOCAL_EXEC_ROOT` and, when that directory exists, starts Grok with it as the working directory so local Read/Write tools are not refused as outside the allowed root.
 
@@ -172,11 +172,11 @@ The settings page has five tabs: **Models**, **Accounts**, **Network**, **Genera
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/flow-en-dark.svg">
-    <img src="docs/images/flow-en-light.svg" alt="cursor-inner routing diagram: Cursor routes custom vs official models locally; Codex, Antigravity (including WSL), and Grok use per-process proxy takeover while other hosts stay direct" width="100%">
+    <img src="docs/images/flow-en-light.svg" alt="cursor-inner routing diagram: Cursor routes custom vs official models locally; Codex, Antigravity (including WSL), Grok, and Gemini use per-process proxy takeover while other hosts stay direct" width="100%">
   </picture>
 </p>
 
-Proxy-aware Cursor traffic lands on `127.0.0.1` first: custom models call your APIs directly from this machine, official requests go to Cursor unchanged, and unrelated hosts tunnel untouched. Codex, Antigravity (including WSL), and Grok receive per-process proxy settings and local bridges routed to your outbound proxy without a system-wide TUN; under **Official only**, non-official traffic connects directly. Both the web console and local proxy accept loopback connections only.
+Proxy-aware Cursor traffic lands on `127.0.0.1` first: custom models call your APIs directly from this machine, official requests go to Cursor unchanged, and unrelated hosts tunnel untouched. Codex, Antigravity (including WSL), Grok, and Gemini receive per-process proxy settings and local bridges routed to your outbound proxy without a system-wide TUN; under **Official only**, non-official traffic connects directly. Both the web console and local proxy accept loopback connections only.
 
 ## Known limitations
 
@@ -265,7 +265,7 @@ Requires Go 1.26 or later.
 go test ./...
 ./build.sh windows
 ./build.sh darwin arm64
-VERSION=v0.7.3 ./build.sh linux
+VERSION=v0.7.4 ./build.sh linux
 ```
 
 ## Acknowledgements

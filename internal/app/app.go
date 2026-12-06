@@ -45,6 +45,7 @@ type App struct {
 	bridge        grokbot.Bridge
 	codexBridge   grokbot.Bridge
 	antiBridge    grokbot.Bridge
+	geminiBridge  grokbot.Bridge
 	tun           *tunnel.Manager
 	upd           *selfupdate.Updater
 	antiOnce      sync.Once
@@ -189,6 +190,7 @@ func (a *App) State() (web.View, error) {
 		TakeoverGrok:        cfg.TakeoverGrok,
 		TakeoverCodex:       cfg.TakeoverCodex,
 		TakeoverAntigravity: cfg.TakeoverAntigravity,
+		TakeoverGemini:      cfg.TakeoverGemini,
 		TakeoverActive:      snap.Active,
 		MitmURL:             snap.URL,
 		CA:                  snap.CA,
@@ -321,6 +323,15 @@ func (a *App) SetTakeover(target string, enabled bool) error {
 		}
 		a.SyncAntigravity()
 		return nil
+	case "gemini":
+		if err := a.store.Update(func(f *config.File) error {
+			f.TakeoverGemini = enabled
+			return nil
+		}); err != nil {
+			return err
+		}
+		a.SyncGemini()
+		return nil
 	default:
 		return i18n.E("未知的接管目标", "Unknown takeover target")
 	}
@@ -346,6 +357,7 @@ func (a *App) SetProxy(enabled bool, address string) error {
 	a.SyncGrok()
 	a.SyncCodex()
 	a.SyncAntigravity()
+	a.SyncGemini()
 	return nil
 }
 
@@ -367,6 +379,7 @@ func (a *App) SetProxyScope(scope string) error {
 	slog.Info("代理范围已切换", "scope", scope)
 	a.SyncGrok()
 	a.SyncAntigravity()
+	a.SyncGemini()
 	return nil
 }
 

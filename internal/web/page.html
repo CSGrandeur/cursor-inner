@@ -77,10 +77,10 @@
   .mono { font-family: var(--mono); font-size: 12px; }
 
   .top {
-    display: flex; align-items: center; justify-content: space-between; gap: 16px;
-    height: 56px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px 12px;
+    min-height: 56px; padding: 10px 0; flex-wrap: wrap;
   }
-  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand { display: flex; align-items: center; gap: 10px; flex: none; white-space: nowrap; }
   .brand img {
     width: 26px; height: 26px; display: block;
     animation: brand-in .45s cubic-bezier(.2, .8, .2, 1) both;
@@ -93,7 +93,9 @@
     from { opacity: 0; transform: translateY(4px); }
     to { opacity: 1; transform: none; }
   }
-  .top-right { display: flex; align-items: center; gap: 8px; }
+  .top-right { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .top-right button.sm { padding: 0 8px; white-space: nowrap; flex: none; }
+  .top-right button.sm.launch { gap: 5px; }
   .gone { min-height: 70vh; display: grid; place-content: center; gap: 8px; text-align: center; color: var(--muted); }
   .gone h2 { color: var(--text); font-size: 15px; }
   .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); flex: none; }
@@ -909,6 +911,10 @@
         <img class="app-icon" alt="" aria-hidden="true" width="16" height="16" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAASwSURBVFhHvZdbbFRVFIYRH3nnEQMEIwkYDW0wWsBE06DSB4nYUgOmbaIPBBIflNCLTXq/DG0ttSm9DN6aEoXGIkGCgKWlFdAo0XJJL7bQWqptmWo70zIzZ39mz9l7embmTJnWyJ/snLPXWWv9/7nsddZetuwhAB6zjOUxjmBMeL6YoRI9Hm5fLGQOmSvcviCsASrBCmAl8ASwGlgDrA0b0iavSR/pK2OCNxCzCB0ErAMqgB+Bv4AZIYQHmAXmooxZ5TMjY4QQ14DDMpc1d1RolUA6MI0JoY5LgY6VudKtHBEII9fBPiGEX51bhqGGxWaEzUGoWJ9FSIaVy478KSGEK8BuBttDmPmEZxLhugd+5ars4dC5hBD3JUeECMt7L1cxUrUNTALDP4Prei6upjjcOZvx5qUhem8qFyM0ZB46p8PKKU8Ca1Wt2yvKKUoWU0DvrRx+bl3HQNPzjBW8yN9p8cxlJCFGhpWb7ZPQOSVHkNMqQC6bMeUUkUGoOxue7OJ4eyLffJtCe3Mqv1amcDc7hfvJ25hz5Gvn0GAT2ig5VtgJkGv3oV/+iZ4SCr9Lo+r0BzS1ZHGqNpOree8xcCCDib3J+Ad/Nx0jRWiD5FhpJ2CVWsNWZzUxp2PuEQ62v8++M4Xsb63lUPMnVNR/yvHyWi5lF9Oz512mvmw1g4yItxhIojhWWQXoFSCrmCwyQWcNQz3+s0MdvNFWyJsnW9jVfJY9xzrZX9dFQeUFnAUnOHOgihuF9XbkEjqn5FitOJdbBchyKquZ1TkE+VfaeLnlC7Z/3kliYw+v1Q2yq+YO71T1kVP6Cx/nnqP1YDPTo5MBfxH6GvREcqyNWYA+mZh183prG1uPXWbr0V621Y7x0pEptlf/w84qF2mOexws66Mk6zI3frgbiDFrUxBLE2Cou7h4Z5TNjR0k1PWTcGScZ0vdrM/3siHPR3yBlx0OD29XuNiXP8RXrX+YSUKf438TUNo1yIbqW2ypmWRjkYfdTj8NXYLma5D1NSSUGrzi8JJ6eJrMukncs+Z3YNGweAE6YtZnsLNlkLiP/mRjsYfMUwY+9Z3pp3zuJmwtg6QKP7sr5rg+YJZny1tYvAAdfHXYQ1zNKM+UzZDs9ON+YNqlCDn8SkxDJzxXBIllBnXnTeNiBEQsQx1c9P0UTztcbCrz0tFv2jRpwFn5ebzwVpMpYm+9wOVW10MOkcvQthDppCNTPnY4XWwonuNQm3qv83cVhBZ74TbEF8ILJYKTP5lGJTYwsStEtqVYJ6zudLPJ4ebVWj/DgR+1vQAJbc9pg/W5kNogmJC9kVkYdVTUUhz8GfmVc/eQl8Q6N1sqfVzqU4mikEtoAfLRpzrhyQ8h//T8ZXWM+jMK+R33jhvsdHpIOurj/G1lXIBcQ4sYnYL0z2BNNtS2B0z2v2N1ohsSh3Ly9Y0bNHYb9Mt2NEZyDS1i+gE4u+H0b4GpbkjKrZxagLUlk21TSEsW7Z0vBBkzHxdsyeRXFNmShYnIkM6GjJL1xrYpjW3Im/CZNUtLsW9KNSwiHn1brhG2MTmsNhdL2pioTY3c3MS2MdGwqnzkWzMNGRCz4gWwpM2pFao+/G/b838BcfpXnavGZQgAAAAASUVORK5CYII=">
         <span data-i18n="openAntigravity">启动反重力</span>
       </button>
+      <button id="open-gemini" type="button" class="sm launch" data-i18n-title="openGeminiTitle" title="启动 Gemini，不关闭 cursor-inner">
+        <img class="app-icon" alt="" aria-hidden="true" width="16" height="16" src="data:image/png;base64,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">
+        <span data-i18n="openGemini">启动 Gemini</span>
+      </button>
       <button id="open-logs" type="button" class="sm" data-i18n="openLogs" data-i18n-title="openLogs" title="打开日志文件夹">打开日志</button>
       <button id="run-leakcheck" type="button" class="sm" data-i18n="leakCheck" data-i18n-title="leakCheck" title="跑一次泄漏检查">泄漏检查</button>
       <button id="lang" type="button" class="sm" aria-label="Language">EN</button>
@@ -1165,6 +1171,14 @@
         <div class="tail"><label class="switch"><input id="takeover-antigravity" type="checkbox" data-i18n-aria="takeoverAntigravity" aria-label="接管反重力"><span></span></label></div>
       </div>
       <div class="row">
+        <h2 data-i18n="takeoverGemini">接管 Gemini</h2>
+        <div class="copy">
+          <p class="desc"><span data-i18n="takeoverGeminiDesc"></span><button type="button" class="qa" data-i18n-tip="takeoverGeminiTip" data-i18n-aria="more">?</button></p>
+          <p class="meta" id="gemini-meta"></p>
+        </div>
+        <div class="tail"><label class="switch"><input id="takeover-gemini" type="checkbox" data-i18n-aria="takeoverGemini" aria-label="接管 Gemini"><span></span></label></div>
+      </div>
+      <div class="row">
         <h2 data-i18n="tun">TUN 模式</h2>
         <div class="copy">
           <p class="desc"><span data-i18n="tunDesc"></span><button type="button" class="qa" data-i18n-tip="tunTip" data-i18n-aria="more">?</button></p>
@@ -1278,20 +1292,22 @@ const MESSAGES = {
   zh: {
     modelAddedRefresh: "已添加。Cursor 在窗口聚焦时约每 5 分钟拉一次模型列表（失焦时约 30 分钟），所以新模型不会立刻出现；想马上看到：Cursor 设置 → Models → 点“刷新模型列表”（Refresh model list），或执行 Reload Window。",
     openCursor: "启动 Cursor", openCursorTitle: "启动 Cursor，不关闭 cursor-inner", cursorStarted: "已启动 Cursor",
-    openGrok: "启动 Grok", openGrokTitle: "启动 Grok，不关闭 cursor-inner", grokStarted: "已启动 Grok", openCodex: "启动 Codex", openCodexTitle: "启动 Codex，不关闭 cursor-inner", codexStarted: "已启动 Codex", openAntigravity: "启动反重力", openAntigravityTitle: "启动反重力，不关闭 cursor-inner", antigravityStarted: "已启动反重力", update: "更新", updateDesc: "只装签名有效的版本，更新时 Grok 和 Cursor 不用重启。", updateTip: "启动时检查一次 GitHub 上的 Release，只安装签名有效的版本。更新时新版本接过同一组本机端口，Grok 和 Cursor 不需要重启；新版本没通过健康检查会自动回滚。", updateCheck: "检查更新", updateApply: "更新", upChecking: "正在检查更新…", upUpToDate: "已是最新版本 {current}", upAvailable: "有新版本 {latest}（当前 {current}）", upSec: "{n} 秒", upMin: "{n} 分钟", upWaiting: "自定义模型回合进行中，结束后再更新", upHandover: "正在交接到新版本…", upDone: "已交给新版本，页面稍后自动刷新", upFailed: "更新失败：{error}", upCheckFailed: "检查更新失败", upApplyFailed: "更新没有完成", upFrom: "清单 {source} · {route}", upRouteDefault: "默认网络", upRouteProxy: "代理", upVerified: "签名已验证", upMirror: "安装包 {source}", upSkipped: "{source} 未采用：{reason}", upManual: "此构建没有内置更新公钥，不能自动更新。请到 Releases 页面手动下载 {latest}。", upKeep: "没有下载或替换任何文件，当前版本继续运行。", upE_sig_missing: "更新清单没有签名，已拒绝。", upE_sig_invalid: "更新清单签名校验失败，内容可能被篡改，已拒绝。", upE_key_unknown: "更新清单不是用可信密钥签的，已拒绝。", upE_expired: "更新清单已过期，已拒绝。", upE_rollback: "更新源给出的版本比之前见过的旧，可能是被回放的旧清单，已忽略。", upE_bad_manifest: "更新源返回的清单无效，已拒绝。", upE_checksum: "下载的安装包和签名清单里的 SHA256 对不上，已删除。", upE_network: "连不上更新源。检查网络或代理后再点“检查更新”。", upE_unknown: "更新没有完成。稍后再试，或点“打开日志”看原因。", upDetail: "详情：{error}", upConfirm: "更新到 {latest}？更新期间 Grok 和 Cursor 不需要重启。", upApplying: "更新到 {latest}", upStepSign: "验签清单", upStepDownload: "下载", upStepVerify: "校验", upStepPreflight: "自检", upStepHandover: "热交接", upEtaLeft: "剩余约 {eta}", upMeasuring: "测速中", upTrying: "{route}，并行试{probe}", upInfoVerify: "核对大小和 sha256", upInfoPreflight: "试运行新版本 {latest} --version", upInfoHandover: "新版本 {latest} 接过本机端口，Grok 和 Cursor 不需要重启", upInfoDone: "已交给 {latest}，正在连接新版本…", upInfoFailed: "停在“{step}”，当前版本继续运行", upUpdated: "已从 {from} 更新到 {to}", openLogs: "打开日志", logsOpened: "已打开日志文件夹", leakCheck: "泄漏检查", leakStarted: "已触发泄漏检查，结果写入 logs/grok/events.jsonl",
-    tun: "TUN 模式", tunDesc: "在网络层只把官方端点转进代理，需要管理员授权。", tunTip: "用 sing-box TUN 只把官方端点（Grok、x.ai、Cursor、OpenAI、Antigravity 含 WSL 模式）在网络层转进当前代理，连应用自己绕过代理的 HTTP/2、写死 IP 和 WSL2 子系统流量也拦得住；不改系统 hosts 或 WSL 环境，其它网站的解析和直连完全不变。需要管理员授权（UAC）。失败会自动回退到普通代理接管。HTTP 代理拦不住 3478 的 STUN/TURN；未开 TUN 时会直连失败或 WebRTC 不可用。需要反重力 Remote Control 时再按需开启仅官方 TUN。", tunOn: "开启", tunOff: "关闭", tunAsked: "已请求管理员授权，结果见弹出的 PowerShell 窗口",
+    openGrok: "启动 Grok", openGrokTitle: "启动 Grok，不关闭 cursor-inner", grokStarted: "已启动 Grok", openCodex: "启动 Codex", openCodexTitle: "启动 Codex，不关闭 cursor-inner", codexStarted: "已启动 Codex", openAntigravity: "启动反重力", openAntigravityTitle: "启动反重力，不关闭 cursor-inner", antigravityStarted: "已启动反重力", openGemini: "启动 Gemini", openGeminiTitle: "启动 Gemini，不关闭 cursor-inner", geminiStarted: "已启动 Gemini", update: "更新", updateDesc: "只装签名有效的版本，更新时 Grok 和 Cursor 不用重启。", updateTip: "启动时检查一次 GitHub 上的 Release，只安装签名有效的版本。更新时新版本接过同一组本机端口，Grok 和 Cursor 不需要重启；新版本没通过健康检查会自动回滚。", updateCheck: "检查更新", updateApply: "更新", upChecking: "正在检查更新…", upUpToDate: "已是最新版本 {current}", upAvailable: "有新版本 {latest}（当前 {current}）", upSec: "{n} 秒", upMin: "{n} 分钟", upWaiting: "自定义模型回合进行中，结束后再更新", upHandover: "正在交接到新版本…", upDone: "已交给新版本，页面稍后自动刷新", upFailed: "更新失败：{error}", upCheckFailed: "检查更新失败", upApplyFailed: "更新没有完成", upFrom: "清单 {source} · {route}", upRouteDefault: "默认网络", upRouteProxy: "代理", upVerified: "签名已验证", upMirror: "安装包 {source}", upSkipped: "{source} 未采用：{reason}", upManual: "此构建没有内置更新公钥，不能自动更新。请到 Releases 页面手动下载 {latest}。", upKeep: "没有下载或替换任何文件，当前版本继续运行。", upE_sig_missing: "更新清单没有签名，已拒绝。", upE_sig_invalid: "更新清单签名校验失败，内容可能被篡改，已拒绝。", upE_key_unknown: "更新清单不是用可信密钥签的，已拒绝。", upE_expired: "更新清单已过期，已拒绝。", upE_rollback: "更新源给出的版本比之前见过的旧，可能是被回放的旧清单，已忽略。", upE_bad_manifest: "更新源返回的清单无效，已拒绝。", upE_checksum: "下载的安装包和签名清单里的 SHA256 对不上，已删除。", upE_network: "连不上更新源。检查网络或代理后再点“检查更新”。", upE_unknown: "更新没有完成。稍后再试，或点“打开日志”看原因。", upDetail: "详情：{error}", upConfirm: "更新到 {latest}？更新期间 Grok 和 Cursor 不需要重启。", upApplying: "更新到 {latest}", upStepSign: "验签清单", upStepDownload: "下载", upStepVerify: "校验", upStepPreflight: "自检", upStepHandover: "热交接", upEtaLeft: "剩余约 {eta}", upMeasuring: "测速中", upTrying: "{route}，并行试{probe}", upInfoVerify: "核对大小和 sha256", upInfoPreflight: "试运行新版本 {latest} --version", upInfoHandover: "新版本 {latest} 接过本机端口，Grok 和 Cursor 不需要重启", upInfoDone: "已交给 {latest}，正在连接新版本…", upInfoFailed: "停在“{step}”，当前版本继续运行", upUpdated: "已从 {from} 更新到 {to}", openLogs: "打开日志", logsOpened: "已打开日志文件夹", leakCheck: "泄漏检查", leakStarted: "已触发泄漏检查，结果写入 logs/grok/events.jsonl",
+    tun: "TUN 模式", tunDesc: "在网络层只把官方端点转进代理，需要管理员授权。", tunTip: "用 sing-box TUN 只把官方端点（Grok、x.ai、Cursor、OpenAI、Antigravity 含 WSL 模式、Gemini）在网络层转进当前代理，连应用自己绕过代理的 HTTP/2、写死 IP 和 WSL2 子系统流量也拦得住；不改系统 hosts 或 WSL 环境，其它网站的解析和直连完全不变。需要管理员授权（UAC）。失败会自动回退到普通代理接管。HTTP 代理拦不住 3478 的 STUN/TURN；未开 TUN 时会直连失败或 WebRTC 不可用。需要反重力 Remote Control 时再按需开启仅官方 TUN。", tunOn: "开启", tunOff: "关闭", tunAsked: "已请求管理员授权，结果见弹出的 PowerShell 窗口",
     strict: "严格模式", strictDesc: "用防火墙禁止 Grok Bot 和 Cursor 直连官方端点，需要管理员授权。", strictTip: "用 Windows 防火墙禁止 Grok Bot 和 Cursor 直连官方端点（Grok、x.ai、Cursor、OpenAI），GitHub、Google 等第三方不受影响。需要管理员授权；按 IP 拦截，共享 CDN 上同 IP 的其他网站也会被这两个程序直连拦下。", strictOn: "开启", strictOff: "关闭", strictAsked: "已请求管理员授权，结果见弹出的 PowerShell 窗口",
-    quit: "退出", quitTitle: "退出 cursor-inner，并关闭经由它联网的 Cursor、Grok、Codex",
-    quitAsk: "退出 cursor-inner？", quitLead: "这些程序正经由 cursor-inner 联网，会一并关闭：", quitNote: "下次启动时可一键恢复 Grok 和 Codex，照常走代理。", quitSkip: "不再询问", quitCancel: "取消", quitGo: "退出",
-    appCursor: "Cursor", appCursorWhy: "还原代理设置", appGrok: "Grok Bot", appCodex: "Codex", appWhyProxy: "代理随之停用",
+    quit: "退出", quitTitle: "退出 cursor-inner，并关闭经由它联网的受管程序",
+    quitAsk: "退出 cursor-inner？", quitLead: "这些程序正经由 cursor-inner 联网，会一并关闭：", quitNote: "下次启动时可一键恢复，照常走代理。", quitSkip: "不再询问", quitCancel: "取消", quitGo: "退出",
+    appCursor: "Cursor", appCursorWhy: "还原代理设置", appGrok: "Grok Bot", appCodex: "Codex", appGemini: "Gemini", appWhyProxy: "代理随之停用",
     restoreText: "上次退出时关闭了 {apps}。", restoreJoin: " 和 ", restoreGo: "恢复", restoreSkip: "忽略", restoreDone: "已恢复，照常走代理",
     takeoverCursor: "接管 Cursor", takeoverCursorDesc: "写入 Cursor 的代理设置；开关时会关掉正在运行的 Cursor。", takeoverCursorTip: "写入 Cursor 的代理设置。正在运行的窗口读不到，开或关都会关掉它，需自行重新打开。自定义模型追加在列表末尾。",
     takeoverGrok: "接管 Grok", takeoverGrokDesc: "给 Grok Bot 加代理启动参数；没在运行不会拉起。", takeoverGrokTip: "写入启动参数与 HTTPS_PROXY。已带当前代理的进程不关；登录回跳多开的窗口可自行退出。没在运行不会拉起。",
     takeoverCodex: "接管 Codex", takeoverCodexDesc: "给 Codex 加上代理启动参数；没在运行不会拉起。", takeoverCodexTip: "窗口走 --proxy-server，接口和 WebSocket 走这个进程的 HTTPS_PROXY。已带当前代理的不关。没在运行不会拉起。不写系统环境变量。",
     takeoverAntigravity: "接管反重力", takeoverAntigravityDesc: "给反重力加代理启动参数；没在运行不会拉起。", takeoverAntigravityTip: "与 Grok/Codex 同一接管链路：写入该进程的 --proxy-server、HTTPS_PROXY/NO_PROXY 与进程内 WSLENV（自动覆盖 Electron、Go OAuth 及 WSL 模式下的语言服务，无需开 TUN，不改系统或 WSL 配置文件）。已带当前代理的不关；没在运行不会拉起。",
+    takeoverGemini: "接管 Gemini", takeoverGeminiDesc: "给 Gemini 桌面端加代理环境与参数；没在运行不会拉起。", takeoverGeminiTip: "Gemini 桌面端禁用命令行 --proxy-server，接管改为向该进程写入 HTTPS_PROXY/NO_PROXY、NODE_USE_ENV_PROXY=1 与禁用 QUIC 参数（覆盖主进程日志上报与原生 OAuth，窗口网页复用系统代理或仅官方 TUN，不改系统配置文件）。已接管的进程不关；没在运行不会拉起。",
     grokOn: "正在运行的 Grok Bot 走上面的代理。", grokNoProxy: "代理没开，不会给 Grok Bot 加代理。", grokOff: "不接管。",
     codexOn: "正在运行的 Codex 走上面的代理。", codexNoProxy: "代理没开，不会给 Codex 加代理。", codexOff: "不接管。",
     antigravityOn: "正在运行的反重力走上面的代理。", antigravityNoProxy: "代理没开，不会给反重力加代理。", antigravityOff: "不接管。",
+    geminiOn: "正在运行的 Gemini 走上面的代理。", geminiNoProxy: "代理没开，不会给 Gemini 加代理。", geminiOff: "不接管。",
     antiAccounts: "反重力账号", antiAccountsDesc: "保存多个账号。切换会关掉反重力再打开。", antiAccountsTip: "用 Google 登录，或粘贴 refresh token（支持 JSON / 多行），也可把反重力当前登录的账号收进来。切换会先关掉正在运行的反重力，写入凭据，再按当前接管设置打开。导出的文件含 refresh token，只留在本机。",
     cursorAccountsDesc: "保存多个账号。切换会关掉 Cursor 再打开。", cursorAccountsTip: "浏览器登录，或粘贴会话凭据（JWT、Cookie、JSON / 多行），也可把 Cursor 当前登录的账号收进来。切换会先关掉正在运行的 Cursor，写入凭据，再按当前接管设置打开。导出的文件含凭据，只留在本机。",
     cursorToken: "Cursor 凭据", cursorTokenPh: "粘贴 JWT、WorkosCursorSessionToken 或 user_xxx::eyJ...",
@@ -1308,7 +1324,7 @@ const MESSAGES = {
     antiAdded: "已添加 {email}", antiImported: "已导入 {email}", antiSwitched: "已切换到 {email}", antiRefreshed: "已刷新 {email}", antiRefreshedAll: "已刷新 {ok} 个账号", antiRefreshedAllPartial: "已刷新 {ok} 个账号，{bad} 个失败：{error}", antiRemoved: "已删除 {email}", antiImportJSONDone: "导入完成：成功 {ok}，失败 {bad}",
     proxy: "代理", proxyDesc: "出站代理地址，留空直连。", proxyTip: "一个出站地址。没写协议时自动识别 socks5 或 http，留空则直连。只改地址时不必关 Cursor。",
     scope: "代理范围", scopeGlobal: "全局", scopeOfficial: "仅官方",
-    scopeDesc: "默认只让官方地址走代理，其余直连；也可改为全部走代理。", scopeTip: "全局：Cursor 和 Grok Bot 的联网全部走上面的代理。仅官方（默认）：只有 Grok、x.ai、Cursor、OpenAI、Antigravity 的地址走代理，其余直连。回环和局域网始终直连。",
+    scopeDesc: "默认只让官方地址走代理，其余直连；也可改为全部走代理。", scopeTip: "全局：Cursor 和 Grok Bot 的联网全部走上面的代理。仅官方（默认）：只有 Grok、x.ai、Cursor、OpenAI、Antigravity、Gemini 的地址走代理，其余直连。回环和局域网始终直连。",
     scopeHot: "切换即时生效，Cursor 和 Grok Bot 都不用重开。", scopeRestart: "切换后 Cursor 即时生效；代理是普通 HTTP，Grok Bot 会自动重开一次。", scopeIdle: "代理没开，两种范围都直连。",
     image: "出图", imageDesc: "OpenAI 兼容出图接口，供 GenerateImage。", imageTip: "OpenAI 兼容出图接口，供 GenerateImage。密钥留空表示不改。",
     imageEmpty: "未配置，模型看不到 GenerateImage。", imageReady: "已配置 {model}{hint}",
@@ -1368,20 +1384,22 @@ const MESSAGES = {
   en: {
     modelAddedRefresh: "Added. Cursor fetches its model list about every 5 minutes while its window is focused (about 30 minutes when not), so the new model does not show up right away. To see it now: Cursor Settings → Models → Refresh model list, or run Reload Window.",
     openCursor: "Open Cursor", openCursorTitle: "Open Cursor without quitting cursor-inner", cursorStarted: "Cursor is starting",
-    openGrok: "Open Grok", openGrokTitle: "Open Grok without quitting cursor-inner", grokStarted: "Grok is starting", openCodex: "Open Codex", openCodexTitle: "Open Codex without quitting cursor-inner", codexStarted: "Codex is starting", openAntigravity: "Open Antigravity", openAntigravityTitle: "Open Antigravity without quitting cursor-inner", antigravityStarted: "Antigravity is starting", update: "Update", updateDesc: "Installs signed releases only; Grok and Cursor keep running.", updateTip: "Checks the GitHub releases once at startup and only installs correctly signed versions. The new version takes over the same local ports, so Grok and Cursor keep running; it rolls back automatically if the new version fails its health check.", updateCheck: "Check for updates", updateApply: "Update", upChecking: "Checking for updates…", upUpToDate: "Up to date ({current})", upAvailable: "New version {latest} (current {current})", upSec: "{n} s", upMin: "{n} min", upWaiting: "A custom-model turn is running; will update when it ends", upHandover: "Handing over to the new version…", upDone: "Handed over; this page will reload shortly", upFailed: "Update failed: {error}", upCheckFailed: "Update check failed", upApplyFailed: "Update did not complete", upFrom: "manifest {source} · {route}", upRouteDefault: "default network", upRouteProxy: "proxy", upVerified: "signature verified", upMirror: "package {source}", upSkipped: "{source} not used: {reason}", upManual: "This build has no built-in update key, so it cannot update itself. Download {latest} from the Releases page.", upKeep: "Nothing was downloaded or replaced; the current version keeps running.", upE_sig_missing: "The update manifest is not signed and was rejected.", upE_sig_invalid: "The update manifest failed signature verification (it may have been tampered with) and was rejected.", upE_key_unknown: "The update manifest is not signed by a trusted key and was rejected.", upE_expired: "The update manifest has expired and was rejected.", upE_rollback: "The update source offered an older version than one seen before (possibly a replayed manifest); ignored.", upE_bad_manifest: "The update source returned an invalid manifest; rejected.", upE_checksum: "The downloaded package does not match the SHA256 in the signed manifest and was deleted.", upE_network: "Could not reach the update sources. Check the network or proxy, then check for updates again.", upE_unknown: "The update did not finish. Try again later, or open the logs to see why.", upDetail: "Details: {error}", upConfirm: "Update to {latest}? Grok and Cursor keep running during the update.", upApplying: "Updating to {latest}", upStepSign: "Manifest signed", upStepDownload: "Download", upStepVerify: "Verify", upStepPreflight: "Self-test", upStepHandover: "Handover", upEtaLeft: "about {eta} left", upMeasuring: "measuring", upTrying: "{route}, also trying {probe}", upInfoVerify: "checking size and sha256", upInfoPreflight: "test-running {latest} --version", upInfoHandover: "{latest} is taking over the local ports; Grok and Cursor keep running", upInfoDone: "Handed over to {latest}; connecting to the new version…", upInfoFailed: "Stopped at {step}; the current version keeps running", upUpdated: "Updated from {from} to {to}", openLogs: "Open logs", logsOpened: "Opened the log folder", leakCheck: "Leak check", leakStarted: "Leak check started; results go to logs/grok/events.jsonl",
-    tun: "TUN mode", tunDesc: "Routes only official endpoints into the proxy at the network layer. Needs admin.", tunTip: "Uses a sing-box TUN to route only official endpoints (Grok, x.ai, Cursor, OpenAI, and Antigravity including WSL mode) into the current proxy at the network layer, catching proxy-bypassing HTTP/2, hardcoded IPs, and WSL2 traffic without modifying system hosts or the WSL environment. All other sites resolve and connect exactly as before. Needs administrator approval (UAC). Falls back to normal proxy takeover on failure. HTTP proxies cannot intercept STUN/TURN on port 3478; without TUN those sessions fail or WebRTC is unavailable. Turn on official-only TUN when you need Antigravity Remote Control.", tunOn: "Turn on", tunOff: "Turn off", tunAsked: "Administrator approval requested; see the PowerShell window for the result",
+    openGrok: "Open Grok", openGrokTitle: "Open Grok without quitting cursor-inner", grokStarted: "Grok is starting", openCodex: "Open Codex", openCodexTitle: "Open Codex without quitting cursor-inner", codexStarted: "Codex is starting", openAntigravity: "Open Antigravity", openAntigravityTitle: "Open Antigravity without quitting cursor-inner", antigravityStarted: "Antigravity is starting", openGemini: "Open Gemini", openGeminiTitle: "Open Gemini without quitting cursor-inner", geminiStarted: "Gemini is starting", update: "Update", updateDesc: "Installs signed releases only; Grok and Cursor keep running.", updateTip: "Checks the GitHub releases once at startup and only installs correctly signed versions. The new version takes over the same local ports, so Grok and Cursor keep running; it rolls back automatically if the new version fails its health check.", updateCheck: "Check for updates", updateApply: "Update", upChecking: "Checking for updates…", upUpToDate: "Up to date ({current})", upAvailable: "New version {latest} (current {current})", upSec: "{n} s", upMin: "{n} min", upWaiting: "A custom-model turn is running; will update when it ends", upHandover: "Handing over to the new version…", upDone: "Handed over; this page will reload shortly", upFailed: "Update failed: {error}", upCheckFailed: "Update check failed", upApplyFailed: "Update did not complete", upFrom: "manifest {source} · {route}", upRouteDefault: "default network", upRouteProxy: "proxy", upVerified: "signature verified", upMirror: "package {source}", upSkipped: "{source} not used: {reason}", upManual: "This build has no built-in update key, so it cannot update itself. Download {latest} from the Releases page.", upKeep: "Nothing was downloaded or replaced; the current version keeps running.", upE_sig_missing: "The update manifest is not signed and was rejected.", upE_sig_invalid: "The update manifest failed signature verification (it may have been tampered with) and was rejected.", upE_key_unknown: "The update manifest is not signed by a trusted key and was rejected.", upE_expired: "The update manifest has expired and was rejected.", upE_rollback: "The update source offered an older version than one seen before (possibly a replayed manifest); ignored.", upE_bad_manifest: "The update source returned an invalid manifest; rejected.", upE_checksum: "The downloaded package does not match the SHA256 in the signed manifest and was deleted.", upE_network: "Could not reach the update sources. Check the network or proxy, then check for updates again.", upE_unknown: "The update did not finish. Try again later, or open the logs to see why.", upDetail: "Details: {error}", upConfirm: "Update to {latest}? Grok and Cursor keep running during the update.", upApplying: "Updating to {latest}", upStepSign: "Manifest signed", upStepDownload: "Download", upStepVerify: "Verify", upStepPreflight: "Self-test", upStepHandover: "Handover", upEtaLeft: "about {eta} left", upMeasuring: "measuring", upTrying: "{route}, also trying {probe}", upInfoVerify: "checking size and sha256", upInfoPreflight: "test-running {latest} --version", upInfoHandover: "{latest} is taking over the local ports; Grok and Cursor keep running", upInfoDone: "Handed over to {latest}; connecting to the new version…", upInfoFailed: "Stopped at {step}; the current version keeps running", upUpdated: "Updated from {from} to {to}", openLogs: "Open logs", logsOpened: "Opened the log folder", leakCheck: "Leak check", leakStarted: "Leak check started; results go to logs/grok/events.jsonl",
+    tun: "TUN mode", tunDesc: "Routes only official endpoints into the proxy at the network layer. Needs admin.", tunTip: "Uses a sing-box TUN to route only official endpoints (Grok, x.ai, Cursor, OpenAI, Antigravity including WSL mode, and Gemini) into the current proxy at the network layer, catching proxy-bypassing HTTP/2, hardcoded IPs, and WSL2 traffic without modifying system hosts or the WSL environment. All other sites resolve and connect exactly as before. Needs administrator approval (UAC). Falls back to normal proxy takeover on failure. HTTP proxies cannot intercept STUN/TURN on port 3478; without TUN those sessions fail or WebRTC is unavailable. Turn on official-only TUN when you need Antigravity Remote Control.", tunOn: "Turn on", tunOff: "Turn off", tunAsked: "Administrator approval requested; see the PowerShell window for the result",
     strict: "Strict mode", strictDesc: "Firewall blocks direct official-endpoint access by Grok Bot and Cursor. Needs admin.", strictTip: "Uses Windows Firewall to stop Grok Bot and Cursor from connecting directly to official endpoints (Grok, x.ai, Cursor, OpenAI). Third parties such as GitHub and Google are not affected. Needs administrator approval. Blocking is by IP, so other sites on the same shared CDN IPs are also blocked for direct connections from these two apps.", strictOn: "Turn on", strictOff: "Turn off", strictAsked: "Administrator approval requested; see the PowerShell window for the result",
-    quit: "Quit", quitTitle: "Quit cursor-inner and close the Cursor, Grok and Codex that connect through it",
-    quitAsk: "Quit cursor-inner?", quitLead: "These apps connect through cursor-inner and will be closed too:", quitNote: "Next time you can restore Grok and Codex in one click, with the proxy as before.", quitSkip: "Don't ask again", quitCancel: "Cancel", quitGo: "Quit",
-    appCursor: "Cursor", appCursorWhy: "proxy settings restored", appGrok: "Grok Bot", appCodex: "Codex", appWhyProxy: "its proxy goes away",
+    quit: "Quit", quitTitle: "Quit cursor-inner and close managed apps that connect through it",
+    quitAsk: "Quit cursor-inner?", quitLead: "These apps connect through cursor-inner and will be closed too:", quitNote: "Next time you can restore them in one click, with the proxy as before.", quitSkip: "Don't ask again", quitCancel: "Cancel", quitGo: "Quit",
+    appCursor: "Cursor", appCursorWhy: "proxy settings restored", appGrok: "Grok Bot", appCodex: "Codex", appGemini: "Gemini", appWhyProxy: "its proxy goes away",
     restoreText: "Closed on last quit: {apps}.", restoreJoin: " and ", restoreGo: "Restore", restoreSkip: "Dismiss", restoreDone: "Restored, with the proxy as before",
     takeoverCursor: "Take over Cursor", takeoverCursorDesc: "Writes Cursor's proxy settings; toggling closes a running Cursor.", takeoverCursorTip: "Writes Cursor's proxy settings. A running window does not see that, so turning it on or off closes Cursor — open it again yourself. Custom models are appended to the list.",
     takeoverGrok: "Take over Grok", takeoverGrokDesc: "Adds proxy launch args to Grok Bot; never starts it.", takeoverGrokTip: "Sets launch args and HTTPS_PROXY. A process that already has the current proxy is left alone; a bare window from the login page can exit on its own. Not started if it is not already running.",
     takeoverCodex: "Take over Codex", takeoverCodexDesc: "Adds proxy launch args to Codex; never starts it.", takeoverCodexTip: "The window uses --proxy-server. The API and WebSocket use this process's HTTPS_PROXY. A process that already has the current proxy is left alone. Not started if it is not already running. User environment variables are not changed.",
     takeoverAntigravity: "Take over Antigravity", takeoverAntigravityDesc: "Adds proxy launch args to Antigravity; never starts it.", takeoverAntigravityTip: "Same takeover path as Grok/Codex: sets per-process --proxy-server, HTTPS_PROXY/NO_PROXY, and WSLENV (covering Electron, Go OAuth, and WSL language_server without TUN or modifying system/WSL files). A process that already has the current proxy is left alone. Not started if it is not already running.",
+    takeoverGemini: "Take over Gemini", takeoverGeminiDesc: "Sets proxy env and flags on Gemini Desktop; never starts it.", takeoverGeminiTip: "Gemini Desktop rejects --proxy-server on the command line, so takeover sets per-process HTTPS_PROXY/NO_PROXY, NODE_USE_ENV_PROXY=1, and --disable-quic (covering main-process telemetry and native OAuth while the web view uses the system proxy or official-only TUN, without touching system files). Already-routed processes are left alone; never started if not running.",
     grokOn: "A running Grok Bot uses the proxy above.", grokNoProxy: "The proxy is off, so Grok Bot is left direct.", grokOff: "Not taken over.",
     codexOn: "A running Codex uses the proxy above.", codexNoProxy: "The proxy is off, so Codex is left direct.", codexOff: "Not taken over.",
     antigravityOn: "A running Antigravity uses the proxy above.", antigravityNoProxy: "The proxy is off, so Antigravity is left direct.", antigravityOff: "Not taken over.",
+    geminiOn: "A running Gemini uses the proxy above.", geminiNoProxy: "The proxy is off, so Gemini is left direct.", geminiOff: "Not taken over.",
     antiAccounts: "Antigravity accounts", antiAccountsDesc: "Saves accounts. Switching closes Antigravity, then opens it.", antiAccountsTip: "Sign in with Google, paste refresh tokens (or JSON / multi-line), or import the account Antigravity is using now. Switching closes a running Antigravity, writes the credentials, and opens it again with the current takeover settings. The export file contains refresh tokens; keep it on this computer.",
     cursorAccountsDesc: "Saves accounts. Switching closes Cursor, then opens it.", cursorAccountsTip: "Sign in in the browser, paste session tokens (JWT, Cookie, JSON / multi-line), or import the account Cursor is using now. Switching closes a running Cursor, writes credentials, and opens it again with the current takeover settings. The export file contains credentials; keep it on this computer.",
     cursorToken: "Cursor token", cursorTokenPh: "Paste JWT, WorkosCursorSessionToken, or user_xxx::eyJ...",
@@ -1398,7 +1416,7 @@ const MESSAGES = {
     antiAdded: "Added {email}", antiImported: "Imported {email}", antiSwitched: "Switched to {email}", antiRefreshed: "Refreshed {email}", antiRefreshedAll: "Refreshed {ok} accounts", antiRefreshedAllPartial: "Refreshed {ok} accounts, {bad} failed: {error}", antiRemoved: "Removed {email}", antiImportJSONDone: "Import finished: {ok} succeeded, {bad} failed",
     proxy: "Proxy", proxyDesc: "Outbound proxy address; empty means direct.", proxyTip: "One outbound address. A bare host:port is detected as socks5 or http. Empty means direct. Changing only the address does not close Cursor.",
     scope: "Proxy scope", scopeGlobal: "Global", scopeOfficial: "Official only",
-    scopeDesc: "Default: only official endpoints use the proxy. Or send all traffic through it.", scopeTip: "Global: all Cursor and Grok Bot traffic uses the proxy above. Official only (default): only Grok, x.ai, Cursor, OpenAI and Antigravity addresses use it; everything else connects directly. Loopback and LAN are always direct.",
+    scopeDesc: "Default: only official endpoints use the proxy. Or send all traffic through it.", scopeTip: "Global: all Cursor and Grok Bot traffic uses the proxy above. Official only (default): only Grok, x.ai, Cursor, OpenAI, Antigravity and Gemini addresses use it; everything else connects directly. Loopback and LAN are always direct.",
     scopeHot: "Takes effect immediately; Cursor and Grok Bot keep running.", scopeRestart: "Cursor switches immediately; with a plain HTTP proxy, Grok Bot restarts once.", scopeIdle: "The proxy is off, so both scopes connect directly.",
     image: "Images", imageDesc: "OpenAI-compatible image endpoint for GenerateImage.", imageTip: "OpenAI-compatible endpoint for GenerateImage. Leave the key blank to keep it.",
     imageEmpty: "Not configured. The model will not see GenerateImage.", imageReady: "Configured {model}{hint}",
@@ -2273,6 +2291,9 @@ function renderMetas(state) {
   const antiMeta = document.querySelector("#antigravity-meta");
   antiMeta.textContent = state.takeover_antigravity ? (state.proxy && state.proxy.effective ? t("antigravityOn") : t("antigravityNoProxy")) : t("antigravityOff");
   antiMeta.title = antiMeta.textContent;
+  const geminiMeta = document.querySelector("#gemini-meta");
+  geminiMeta.textContent = state.takeover_gemini ? (state.proxy && state.proxy.effective ? t("geminiOn") : t("geminiNoProxy")) : t("geminiOff");
+  geminiMeta.title = geminiMeta.textContent;
   renderAccounts(state);
 }
 
@@ -2285,6 +2306,7 @@ function render(state) {
   document.querySelector("#takeover-grok").checked = !!state.takeover_grok;
   document.querySelector("#takeover-codex").checked = !!state.takeover_codex;
   document.querySelector("#takeover-antigravity").checked = !!state.takeover_antigravity;
+  document.querySelector("#takeover-gemini").checked = !!state.takeover_gemini;
   renderMetas(state);
 
   document.querySelector("#proxy-on").checked = !!state.proxy.enabled;
@@ -2673,6 +2695,9 @@ document.querySelector("#takeover-codex").addEventListener("change", (event) => 
 document.querySelector("#takeover-antigravity").addEventListener("change", (event) => {
   act(() => send("/api/takeover", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({target: "antigravity", enabled: event.target.checked})}));
 });
+document.querySelector("#takeover-gemini").addEventListener("change", (event) => {
+  act(() => send("/api/takeover", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({target: "gemini", enabled: event.target.checked})}));
+});
 for (const [id, key] of [["#background", "background"], ["#notify", "notify"]]) {
   document.querySelector(id).addEventListener("change", (event) => {
     act(() => send("/api/desktop", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({[key]: event.target.checked})}));
@@ -2927,6 +2952,13 @@ document.querySelector("#open-antigravity").addEventListener("click", () => {
   act(async () => {
     await send("/api/antigravity", {method: "POST"});
     toast(t("antigravityStarted"), "ok");
+    return null;
+  });
+});
+document.querySelector("#open-gemini").addEventListener("click", () => {
+  act(async () => {
+    await send("/api/gemini", {method: "POST"});
+    toast(t("geminiStarted"), "ok");
     return null;
   });
 });
@@ -3607,7 +3639,7 @@ async function doQuit(dontAsk) {
     showError(err.message);
   }
 }
-const APP_ROWS = {cursor: ["appCursor", "appCursorWhy"], grok: ["appGrok", "appWhyProxy"], codex: ["appCodex", "appWhyProxy"]};
+const APP_ROWS = {cursor: ["appCursor", "appCursorWhy"], grok: ["appGrok", "appWhyProxy"], codex: ["appCodex", "appWhyProxy"], antigravity: ["acctAntigravity", "appWhyProxy"], gemini: ["appGemini", "appWhyProxy"]};
 async function quitPlan() {
   try { return await send("/api/quit/plan"); } catch { return null; }
 }
@@ -3621,7 +3653,7 @@ async function openQuit() {
     li.append(el("span", "", t(label)), el("span", "why", why ? t(why) : ""));
     return li;
   }));
-  document.querySelector("#quit-note").hidden = !plan.closes.some(n => n === "grok" || n === "codex");
+  document.querySelector("#quit-note").hidden = !plan.closes.some(n => n === "grok" || n === "codex" || n === "antigravity" || n === "gemini");
   document.querySelector("#quit-skip").checked = false;
   const dlg = document.querySelector("#quit-dialog");
   dlg.showModal();
@@ -3640,7 +3672,7 @@ async function refreshRestore() {
   const names = (plan && plan.restore) || [];
   bar.hidden = names.length === 0;
   if (!names.length) return;
-  const apps = names.map(n => t(n === "grok" ? "appGrok" : "appCodex")).join(t("restoreJoin"));
+  const apps = names.map(n => n === "grok" ? t("appGrok") : n === "codex" ? t("appCodex") : n === "antigravity" ? t("acctAntigravity") : n === "gemini" ? t("appGemini") : n).join(t("restoreJoin"));
   document.querySelector("#restore-text").textContent = t("restoreText", {apps});
 }
 for (const [id, dismiss] of [["#restore-go", false], ["#restore-skip", true]]) {

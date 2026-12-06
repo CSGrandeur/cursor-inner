@@ -133,6 +133,10 @@ func TestInspectTLS(t *testing.T) {
 		"workspace.turns.goog":                                          Proxy,
 		"auth.cloud.google":                                             Proxy,
 		"policies.google.com":                                           Proxy,
+		"gemini.google.com":                                             Proxy,
+		"play.google.com":                                               Proxy,
+		"accounts.youtube.com":                                          Proxy,
+		"www.youtube.com":                                               Direct,
 		"ai.google.dev":                                                 Proxy,
 		"csp.withgoogle.com":                                            Proxy,
 		"edgedl.me.gvt1.com":                                            Proxy,
@@ -223,7 +227,7 @@ func TestCursorSpacexBackendsMustProxy(t *testing.T) {
 
 // 精确主机名：只收这几个，同一云上的兄弟主机（别的 S3 桶、别的 Blob 账户）不算官方。
 func TestExactOfficialHostsDoNotBroaden(t *testing.T) {
-	for _, h := range []string{"agent-stores.s3.us-east-1.amazonaws.com", "AGENT-STORES.s3.us-east-1.amazonaws.com.", "workoscdn.com", "cursor.blob.core.windows.net"} {
+	for _, h := range []string{"agent-stores.s3.us-east-1.amazonaws.com", "AGENT-STORES.s3.us-east-1.amazonaws.com.", "workoscdn.com", "cursor.blob.core.windows.net", "accounts.youtube.com"} {
 		if !MustProxy(h) || !Name(h) {
 			t.Errorf("%s should be official", h)
 		}

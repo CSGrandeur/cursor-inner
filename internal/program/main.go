@@ -423,6 +423,7 @@ func Main(version string) {
 		application.SyncGrok()
 		application.SyncCodex()
 		application.SyncAntigravity()
+		application.SyncGemini()
 		go func() {
 			tick := time.NewTicker(time.Second)
 			defer tick.Stop()
@@ -431,6 +432,7 @@ func Main(version string) {
 				ticks++
 				application.TickRecentApps()
 				application.SyncAntigravity()
+				application.SyncGemini()
 				if ticks%5 == 0 {
 					application.SyncGrok()
 					application.SyncCodex()

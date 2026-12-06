@@ -26,6 +26,7 @@ func (a *App) proxyWait() *proxywait.Waiter {
 			a.SyncGrok()
 			a.SyncCodex()
 			a.SyncAntigravity()
+			a.SyncGemini()
 			if a.updPending.Swap(false) && a.upd != nil {
 				slog.Info("代理已就绪，补做推迟的自动检查更新", logx.FileOnly)
 				go func() {

@@ -8,6 +8,7 @@ import (
 
 	"cursor-inner/internal/antigravitylaunch"
 	"cursor-inner/internal/codexbot"
+	"cursor-inner/internal/geminilaunch"
 	"cursor-inner/internal/grokbot"
 	"cursor-inner/internal/selfupdate"
 )
@@ -38,9 +39,10 @@ func recoverAfterExit(dir string, pid int) {
 
 // 测试替换用。
 var (
-	watchGrokClose  = grokbot.Close
-	watchCodexClose = codexbot.Close
-	watchAntiClose  = antigravitylaunch.Close
+	watchGrokClose   = grokbot.Close
+	watchCodexClose  = codexbot.Close
+	watchAntiClose   = antigravitylaunch.Close
+	watchGeminiClose = geminilaunch.Close
 )
 
 // closeManagedApps 关掉带本程序代理参数的 Grok Bot / Codex（只在对应接管标记存在时）。
@@ -59,6 +61,11 @@ func closeManagedApps(dir string) {
 	if _, err := os.Stat(filepath.Join(dir, "antigravity.managed")); err == nil {
 		if ok, _ := watchAntiClose(MarkProxy(dir, "antigravity.managed")); ok {
 			closed = append(closed, "antigravity")
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "gemini.managed")); err == nil {
+		if ok, _ := watchGeminiClose(MarkProxy(dir, "gemini.managed")); ok {
+			closed = append(closed, "gemini")
 		}
 	}
 	NoteRestore(dir, closed...)

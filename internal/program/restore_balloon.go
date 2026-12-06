@@ -11,6 +11,10 @@ func restoreBalloon(zh bool, names []string) balloon {
 			shown = append(shown, "Grok Bot")
 		case "codex":
 			shown = append(shown, "Codex")
+		case "antigravity":
+			shown = append(shown, "Antigravity")
+		case "gemini":
+			shown = append(shown, "Gemini")
 		}
 	}
 	if zh {

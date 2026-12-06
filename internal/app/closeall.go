@@ -6,6 +6,7 @@ import (
 	"cursor-inner/internal/antigravitylaunch"
 	"cursor-inner/internal/codexbot"
 	"cursor-inner/internal/config"
+	"cursor-inner/internal/geminilaunch"
 	"cursor-inner/internal/grokbot"
 	"cursor-inner/internal/i18n"
 	"cursor-inner/internal/takeover"
@@ -14,16 +15,19 @@ import (
 
 // 测试替换用。生产路径是 grokbot / codexbot / takeover 里的同名函数。
 var (
-	grokClose           = grokbot.Close
-	codexClose          = codexbot.Close
-	antiClose           = antigravitylaunch.Close
-	grokManagedRunning  = grokbot.ManagedRunning
-	codexManagedRunning = codexbot.ManagedRunning
-	antiManagedRunning  = antigravitylaunch.ManagedRunning
-	cursorRunning       = takeover.CursorRunning
-	grokOpen            = func(a *App) error { return a.OpenGrok() }
-	codexOpen           = func(a *App) error { return a.OpenCodex() }
-	antiOpen            = func(a *App) error { return a.OpenAntigravity() }
+	grokClose            = grokbot.Close
+	codexClose           = codexbot.Close
+	antiClose            = antigravitylaunch.Close
+	geminiClose          = geminilaunch.Close
+	grokManagedRunning   = grokbot.ManagedRunning
+	codexManagedRunning  = codexbot.ManagedRunning
+	antiManagedRunning   = antigravitylaunch.ManagedRunning
+	geminiManagedRunning = geminilaunch.ManagedRunning
+	cursorRunning        = takeover.CursorRunning
+	grokOpen             = func(a *App) error { return a.OpenGrok() }
+	codexOpen            = func(a *App) error { return a.OpenCodex() }
+	antiOpen             = func(a *App) error { return a.OpenAntigravity() }
+	geminiOpen           = func(a *App) error { return a.OpenGemini() }
 )
 
 // closeManaged 在 cursor-inner 退出时关掉它接管的 Grok Bot 与 Codex，并记下以便下次一键恢复。
@@ -61,6 +65,15 @@ func (a *App) closeManaged() {
 			closed = append(closed, "antigravity")
 		}
 	}
+	if a.ownsMark("gemini.managed") {
+		ok, err := geminiClose(a.markProxy("gemini.managed"))
+		if err != nil {
+			slog.Warn("退出时没能关掉 Gemini：" + err.Error())
+		}
+		if ok {
+			closed = append(closed, "gemini")
+		}
+	}
 	takeover.NoteRestore(a.store.Dir(), closed...)
 }
 
@@ -80,6 +93,9 @@ func (a *App) QuitPlan() web.QuitPlan {
 		if a.ownsMark("antigravity.managed") && antiManagedRunning(a.markProxy("antigravity.managed")) {
 			plan.Closes = append(plan.Closes, "antigravity")
 		}
+		if a.ownsMark("gemini.managed") && geminiManagedRunning(a.markProxy("gemini.managed")) {
+			plan.Closes = append(plan.Closes, "gemini")
+		}
 	}
 	plan.Confirm = len(plan.Closes) > 0 && !a.store.Get().QuitNoConfirm
 	plan.Restore = append(plan.Restore, a.pendingRestore()...)
@@ -91,7 +107,7 @@ func (a *App) pendingRestore() []string {
 	dir := a.store.Dir()
 	var out []string
 	for _, n := range takeover.PendingRestore(dir) {
-		if (n == "grok" && grokManagedRunning(a.markProxy("grok.managed"))) || (n == "codex" && codexManagedRunning(a.markProxy("codex.managed"))) || (n == "antigravity" && antiManagedRunning(a.markProxy("antigravity.managed"))) {
+		if (n == "grok" && grokManagedRunning(a.markProxy("grok.managed"))) || (n == "codex" && codexManagedRunning(a.markProxy("codex.managed"))) || (n == "antigravity" && antiManagedRunning(a.markProxy("antigravity.managed"))) || (n == "gemini" && geminiManagedRunning(a.markProxy("gemini.managed"))) {
 			takeover.ClearRestore(dir, n)
 			continue
 		}
@@ -132,6 +148,8 @@ func (a *App) RestoreApps(dismiss bool) error {
 			err = codexOpen(a)
 		case n == "antigravity" && cfg.TakeoverAntigravity:
 			err = antiOpen(a)
+		case n == "gemini" && cfg.TakeoverGemini:
+			err = geminiOpen(a)
 		default:
 			err = i18n.E("接管已关闭，没有恢复（不会以直连方式启动）", "Takeover is off, so it was not restored (it is never started without the proxy)")
 		}

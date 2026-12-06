@@ -117,6 +117,9 @@ func (b *Bridge) name() string {
 	if strings.HasPrefix(b.key, "antigravity\n") {
 		return "antigravity"
 	}
+	if strings.HasPrefix(b.key, "gemini\n") {
+		return "gemini"
+	}
 	return "grok"
 }
 

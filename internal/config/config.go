@@ -143,6 +143,7 @@ type File struct {
 	TakeoverGrok        bool     `json:"takeover_grok"`
 	TakeoverCodex       bool     `json:"takeover_codex"`
 	TakeoverAntigravity bool     `json:"takeover_antigravity"`
+	TakeoverGemini      bool     `json:"takeover_gemini"`
 	Autostart           bool     `json:"autostart"`
 	Proxy               Proxy    `json:"proxy"`
 	Desktop             Desktop  `json:"desktop,omitzero"`
@@ -159,6 +160,7 @@ func Default() File {
 		TakeoverGrok:        true,
 		TakeoverCodex:       true,
 		TakeoverAntigravity: true,
+		TakeoverGemini:      true,
 		Autostart:           false,
 		Proxy:               Proxy{Enabled: true},
 		Models:              []Model{},
@@ -196,6 +198,7 @@ func Load(dir string) (*Store, error) {
 		data.TakeoverGrok = missingKeyDefaultsOn(raw, "takeover_grok", data.TakeoverGrok)
 		data.TakeoverCodex = missingKeyDefaultsOn(raw, "takeover_codex", data.TakeoverCodex)
 		data.TakeoverAntigravity = missingKeyDefaultsOn(raw, "takeover_antigravity", data.TakeoverAntigravity)
+		data.TakeoverGemini = missingKeyDefaultsOn(raw, "takeover_gemini", data.TakeoverGemini)
 	}
 	if data.Models == nil {
 		data.Models = []Model{}

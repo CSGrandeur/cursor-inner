@@ -642,11 +642,24 @@ func routeLabel(r *connRec) string {
 	return route
 }
 
+func (b *Bridge) idPrefix() string {
+	switch b.name() {
+	case "codex":
+		return "c"
+	case "antigravity":
+		return "a"
+	case "gemini":
+		return "m"
+	default:
+		return "g"
+	}
+}
+
 func (b *Bridge) logConn(r *connRec) {
 	if !debugOn() {
 		return
 	}
-	r.id = fmt.Sprintf("%s-%d", b.name()[:1], b.stats.seq.Add(1))
+	r.id = fmt.Sprintf("%s-%d", b.idPrefix(), b.stats.seq.Add(1))
 	route := routeLabel(r)
 	attrs := []any{"bridge", b.name(), "id", r.id, "client", r.client, "target", r.target, "route", route,
 		"dial_ms", r.dial.Milliseconds(), "dur_ms", time.Since(r.start).Milliseconds(),
@@ -665,7 +678,7 @@ func (b *Bridge) logConn(r *connRec) {
 		if official.MustProxy(host) {
 			attrs = append(attrs, "official", true)
 		}
-		if antigravityFamily(host) {
+		if b.name() != "gemini" && antigravityFamily(host) {
 			attrs = append(attrs, "family", "antigravity")
 		}
 	}
