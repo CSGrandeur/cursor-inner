@@ -256,7 +256,7 @@ func timeoutError() error {
 	return &APIError{Kind: KindTimeout, Text: "stream idle timeout"}
 }
 
-var overflowPattern = regexp.MustCompile(`(?i)context length|maximum context|context window|too many tokens|prompt is too long|range of input length|input length|input tokens exceed`)
+var overflowPattern = regexp.MustCompile(`(?i)context[_\s]length|maximum context|context[_\s]window|max_tokens_exceeded|too many tokens|prompt is too long|range of input length|input length|input tokens exceed|body exceeds \d+ bytes|request body too large|payload too large`)
 
 func contextOverflow(body []byte) bool {
 	return overflowPattern.Match(body)
@@ -302,7 +302,7 @@ func classifyDashscopeText(s string) (Kind, bool) {
 		return KindAuth, true
 	case anyContains(s, "datainspection", "data_inspection", "responsible_ai", "responsibleai", "content_filter", "contentfilter", "content exists risk"):
 		return KindBadRequest, true
-	case anyContains(s, "range of input length", "maximum context", "input length", "context length", "context window"):
+	case anyContains(s, "range of input length", "maximum context", "input length", "context length", "context_length_exceeded", "context window", "context_window_exceeded", "max_tokens_exceeded", "payload too large", "request body too large"):
 		return KindContextOverflow, true
 	case anyContains(s, "requesttimeout", "request time out", "request timed out"):
 		return KindTimeout, true

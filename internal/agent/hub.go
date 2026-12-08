@@ -27,6 +27,7 @@ type slot struct {
 	decided bool
 	ready   chan struct{}
 	born    time.Time
+	active  time.Time
 }
 
 type finished struct {
@@ -469,10 +470,13 @@ func (h *Hub) noteResumeLocked(oldID, newID string) bool {
 }
 
 func (h *Hub) slotLocked(id string) *slot {
+	now := time.Now()
 	s, ok := h.slots[id]
 	if !ok {
-		s = &slot{ready: make(chan struct{}), born: time.Now()}
+		s = &slot{ready: make(chan struct{}), born: now, active: now}
 		h.slots[id] = s
+	} else {
+		s.active = now
 	}
 	return s
 }
@@ -484,7 +488,14 @@ func (h *Hub) sweepLocked() {
 		}
 	}
 	for id, s := range h.slots {
-		if time.Since(s.born) > 6*time.Hour {
+		if s.session != nil && (s.session.Running() || s.session.hasPendingExec()) {
+			continue
+		}
+		ref := s.active
+		if ref.IsZero() {
+			ref = s.born
+		}
+		if time.Since(ref) > 6*time.Hour {
 			delete(h.slots, id)
 		}
 	}

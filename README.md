@@ -45,7 +45,7 @@ cursor-inner 运行在你自己的电脑上，把日常高频用到的三件事�
       <p>独立的<b>账号</b>板块集中保存多组 <b>Cursor</b> 与<b>反重力</b>会话凭据，两个子标签按<b>最近使用的软件</b>自动排在最前。</p>
       <ul>
         <li><b>多种导入方式</b>：浏览器授权登录、粘贴令牌/Cookie、JSON 批量导入，或一键导入当前软件正在使用的账号，可随时导出本机备份。</li>
-        <li><b>配额与无痛切号</b>：集中查看 <code>ULTRA</code>、<code>PRO+</code>、<code>PRO</code>、<code>FREE</code> 订阅档位、余量与重置时间；切号自动关闭软件、写入凭据后按接管设置重启。</li>
+        <li><b>配额与无痛切号</b>：集中查看 <code>ULTRA</code>、<code>PRO+</code>、<code>PRO</code>、<code>PLUS</code>、<code>FREE</code> 订阅档位、余量与重置时间；切号自动关闭软件、写入凭据后按接管设置重启。</li>
       </ul>
     </td>
     <td width="33.3%" valign="top">
@@ -93,7 +93,7 @@ curl -fsSL https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/instal
 irm https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/install.ps1 | iex
 ```
 
-安装脚本识别系统和 CPU，按 Release 里的 `SHA256SUMS.txt` 校验后装到当前用户目录，不需要管理员权限。指定版本：`CURSOR_INNER_VERSION=v0.7.4`。
+安装脚本识别系统和 CPU，按 Release 里的 `SHA256SUMS.txt` 校验后装到当前用户目录，不需要管理员权限。指定版本：`CURSOR_INNER_VERSION=v0.7.5`。
 
 <details>
 <summary><b>装到了哪里</b></summary>
@@ -265,7 +265,7 @@ Auto 只在官方模型里选。要使用自定义模型，请在模型列表里
 go test ./...
 ./build.sh windows
 ./build.sh darwin arm64
-VERSION=v0.7.4 ./build.sh linux
+VERSION=v0.7.5 ./build.sh linux
 ```
 
 ## 致谢

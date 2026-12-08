@@ -209,3 +209,25 @@ func TestSetProxyKeepsScope(t *testing.T) {
 		t.Fatalf("view: %+v", view.Proxy)
 	}
 }
+
+// Codex 与 Grok/Antigravity/Gemini 保持一致：仅官方模式走代理桥按 official 名单分流，全局模式直接用普通 HTTP 代理。
+func TestCodexPlainHTTPProxyBridgesOnlyWhenOfficial(t *testing.T) {
+	plain, seen := upstream(t)
+	echo := echoServer(t)
+	a := &App{}
+	defer a.codexBridge.Close()
+	official := config.File{TakeoverCodex: true, Proxy: config.Proxy{Enabled: true, Address: plain, Scope: config.ScopeOfficial}}
+	bridgeURL, keep := a.codexProxy(official)
+	if keep || bridgeURL == plain {
+		t.Fatalf("codex official scope: got %q keep=%v", bridgeURL, keep)
+	}
+	connectVia(t, bridgeURL, echo)
+	if got := seen(); len(got) != 0 {
+		t.Fatalf("codex loopback went through the proxy: %v", got)
+	}
+	global := official
+	global.Proxy.Scope = config.ScopeGlobal
+	if u, keep := a.codexProxy(global); keep || u != plain {
+		t.Fatalf("codex global scope: got %q keep=%v, want %q", u, keep, plain)
+	}
+}

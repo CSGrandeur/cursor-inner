@@ -143,17 +143,32 @@ func qwenTieredEffortOff(m config.Model) bool {
 // DeepSeek V4 的思考可能长时间没有新数据，参考实现允许单次流读取空闲 5 分钟。
 const deepseekStreamIdle = 300 * time.Second
 
-// deepseekVariantLimits 按模型名给出 DeepSeek 各代的输入上下文与单次输出上限。
-// V4.1（deepseek-flash）和 V4 Pro 是 1,000,000 上下文、256,000 输出；V3/R1 仍是 128K/8K，
-// 留空时由家族默认值兜底。
-func deepseekVariantLimits(model string) (contextWindow, maxOut int) {
-	n := strings.ToLower(strings.TrimSpace(model))
-	if i := strings.LastIndex(n, "/"); i >= 0 {
-		n = n[i+1:]
+// qwen4NonThinkingMaxOut 是 qwen4-max 关闭思考时的服务端 max_tokens 硬上限；
+// 思考模式允许 262,144（preview 为 393,216），关思考超过 131,072 会报 400 范围错误。
+const qwen4NonThinkingMaxOut = 131072
+
+func qwen4MaxModel(model string) bool {
+	return strings.HasPrefix(canonicalModelName(model), "qwen4-max")
+}
+
+// clampQwenMaxOut 在 qwen4-max 关思考时把 max_tokens / max_output_tokens 收口到 131,072 以内，避免 400。
+func clampQwenMaxOut(m config.Model, maxTokens int) int {
+	if maxTokens > qwen4NonThinkingMaxOut && qwenTieredEffortOff(m) && qwen4MaxModel(m.Model) {
+		return qwen4NonThinkingMaxOut
 	}
+	return maxTokens
+}
+
+// deepseekVariantLimits 按模型名给出 DeepSeek 各代的输入上下文与单次输出上限。
+// V4.1（deepseek-flash）和 V4 Pro 是 1,000,000 上下文、256,000 输出；reasoner 为 128K/64K；
+// V3 仍是 128K/8K，留空时由家族默认值兜底。
+func deepseekVariantLimits(model string) (contextWindow, maxOut int) {
+	n := canonicalModelName(model)
 	switch {
 	case strings.Contains(n, "v4") || strings.Contains(n, "flash"):
 		return 1000000, 256000
+	case strings.Contains(n, "reasoner"):
+		return 128000, 65536
 	}
 	return 0, 0
 }
@@ -176,6 +191,9 @@ func qwenVariantLimits(model string) (contextWindow, maxOut int) {
 		// Token Plan only; context 1,000,000; max output 393,216 (thinking + output).
 		// Do not treat a hand-filled 256000 or the generic qwen4 64K as this model's official max.
 		return 1000000, 393216
+	case strings.HasPrefix(n, "qwen4-max"):
+		// qwen4-max: max_tokens caps thinking + answer together (262,144 in thinking mode).
+		return 1000000, 262144
 	case strings.HasPrefix(n, "qwen4"): // qwen-code: 1M is the forward default for qwen4
 		return 1000000, 65536
 	case strings.HasPrefix(n, "qwen3-coder-plus"), strings.HasPrefix(n, "qwen3-coder-flash"):
@@ -247,9 +265,41 @@ func glmVariantLimits(model string) (contextWindow, maxOut int) {
 	return 0, 0
 }
 
+// geminiVariantLimits 按模型名给出 Gemini 3/4 代的默认上下文与输出上限。
+func geminiVariantLimits(model string) (contextWindow, maxOut int) {
+	n := canonicalModelName(model)
+	switch {
+	case strings.HasPrefix(n, "gemini-4") || strings.HasPrefix(n, "gemini-3"):
+		return 1000000, 65536
+	}
+	return 0, 0
+}
+
+// minimaxVariantLimits 按模型名给出 MiniMax 各代的上下文与输出上限。
+func minimaxVariantLimits(model string) (contextWindow, maxOut int) {
+	n := canonicalModelName(model)
+	switch {
+	case strings.HasPrefix(n, "minimax-m4"):
+		return 1000000, 131072
+	case strings.HasPrefix(n, "minimax-m3"):
+		return 1000000, 65536
+	case strings.HasPrefix(n, "minimax-m2.5"):
+		return 196608, 65536
+	case strings.HasPrefix(n, "minimax-"):
+		return 200000, 32768
+	}
+	return 0, 0
+}
+
 // qwenThinkingBudget 仅在 Qwen3 混合思考且推理开启、且设了 effort 档时，给 DashScope 的 thinking_budget 一个上限，
 // 避免思考 token 失控。effort 未设时返回 nil（不发该字段，由服务端默认）。
 func qwenThinkingBudget(m config.Model) *int {
+	return qwenThinkingBudgetCapped(m, 0)
+}
+
+// qwenThinkingBudgetCapped 同 qwenThinkingBudget，并在设置了 maxTokens 时将预算压到 maxTokens 以下，
+// 至少为回答留出余量。
+func qwenThinkingBudgetCapped(m config.Model, maxTokens int) *int {
 	if qwenEnableThinking(m) == nil || !m.Reasoning {
 		return nil
 	}
@@ -263,6 +313,12 @@ func qwenThinkingBudget(m config.Model) *int {
 		b = 24576
 	default:
 		return nil
+	}
+	if maxTokens > 0 && b >= maxTokens {
+		room := min(8192, maxTokens/2)
+		if capB := maxTokens - room; capB > 0 {
+			b = capB
+		}
 	}
 	return &b
 }

@@ -32,11 +32,15 @@ func TestKimiVariantLimits(t *testing.T) {
 
 func TestQwenVariantLimitsIncludesQwen4(t *testing.T) {
 	c, o := qwenVariantLimits("qwen4-max")
-	if c != 1000000 || o != 65536 {
+	if c != 1000000 || o != 262144 {
 		t.Fatalf("qwen4-max: got (%d,%d)", c, o)
 	}
 	c, o = qwenVariantLimits("qwen4-max-preview")
 	if c != 1000000 || o != 393216 {
 		t.Fatalf("qwen4-max-preview: got (%d,%d)", c, o)
+	}
+	c, o = qwenVariantLimits("qwen4-plus")
+	if c != 1000000 || o != 65536 {
+		t.Fatalf("qwen4-plus: got (%d,%d)", c, o)
 	}
 }

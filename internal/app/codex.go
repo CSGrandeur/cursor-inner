@@ -10,12 +10,10 @@ import (
 	"cursor-inner/internal/i18n"
 )
 
-// codexProxy 算出给 Codex 桌面版的代理地址。这个进程的联网全部走代理，不按“仅官方”拆开：
-// OpenAI 的地址不在官方名单里，拆开就会直连。
+// codexProxy 算出给 Codex 桌面版的代理地址。OpenAI 官方后缀已在 official.Suffixes 中，
+// 行为与 Grok / Antigravity / Gemini 对齐：仅官方模式或上游为 socks/带认证时走本机回环代理桥分流。
 //   - keep 为真：现在给不出可靠地址，保持现状，绝不改成直连。
 //   - proxyURL 为空且 keep 为假：用户关掉了代理，按用户选择不带代理。
-//
-// socks 或带账号口令时，Codex 自己用不了，改走本机回环上的代理桥。桥只为 Codex 服务，出站始终是配置的代理。
 func (a *App) codexProxy(cfg config.File) (proxyURL string, keep bool) {
 	spec, on, err := dialer.EffectiveAddress(cfg.Proxy)
 	if err != nil {
@@ -32,8 +30,8 @@ func (a *App) codexProxy(cfg config.File) (proxyURL string, keep bool) {
 	}
 	// 不带协议时先探测是 socks5 还是 http，再决定 Grok/Codex 能否直接用。
 	spec = dialer.Resolve(spec)
-	if grokbot.NeedsBridge(spec) {
-		d, err := dialer.FromProxy(cfg.Proxy)
+	if cfg.Proxy.OfficialOnly() || grokbot.NeedsBridge(spec) {
+		d, err := dialer.Scoped(cfg.Proxy)
 		if err != nil {
 			slog.Warn("Codex 代理桥没法用当前代理：" + err.Error())
 			return "", true

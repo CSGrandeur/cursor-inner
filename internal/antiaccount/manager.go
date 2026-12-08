@@ -762,12 +762,14 @@ func applyResolvedCredentials(
 			hadKeyring = true
 		}
 	}
-	var localBackup, wslBackup fileBackup
+	var localBackup, localHubBackup, wslBackup, wslHubBackup fileBackup
 	if strings.TrimSpace(localGemDir) != "" {
 		localBackup = snapshotFile(filepath.Join(localGemDir, "jetski-standalone-oauth-token"))
+		localHubBackup = snapshotFile(hubFallbackPath(localGemDir))
 	}
 	if strings.TrimSpace(wslGemDir) != "" {
 		wslBackup = snapshotFile(filepath.Join(wslGemDir, "jetski-standalone-oauth-token"))
+		wslHubBackup = snapshotFile(hubFallbackPath(wslGemDir))
 	}
 	var appBackups []fileBackup
 	var sqliteBackups []string
@@ -786,9 +788,11 @@ func applyResolvedCredentials(
 		}
 		if wslWritten {
 			restoreFile(wslBackup)
+			restoreFile(wslHubBackup)
 		}
 		if localWritten {
 			restoreFile(localBackup)
+			restoreFile(localHubBackup)
 		}
 		if keyringWritten && hadKeyring && writeKeyringRaw != nil {
 			_ = writeKeyringRaw(prevKeyring)

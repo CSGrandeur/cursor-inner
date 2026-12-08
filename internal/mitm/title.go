@@ -1,6 +1,7 @@
 package mitm
 
 import (
+	"bytes"
 	"encoding/binary"
 	"io"
 	"log/slog"
@@ -25,7 +26,10 @@ const (
 // AgentService/UpdateConversationMetadata。本机答过的自定义模型会话 id 官方不认，
 // 转发会失败或无意义；仿 cursor-byok，对本机会话直接回空成功。
 func (s *Server) updateConversationMetadata(w http.ResponseWriter, r *http.Request) {
-	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	const limit = 1 << 20
+	origBody := r.Body
+	body, _ := io.ReadAll(io.LimitReader(origBody, limit+1))
+	truncated := len(body) > limit
 	plain, err := protox.Plain(body, r.Header.Get("Content-Encoding"))
 	if err != nil {
 		plain = body
@@ -42,7 +46,11 @@ func (s *Server) updateConversationMetadata(w http.ResponseWriter, r *http.Reque
 		writeUnaryProto(w, nil)
 		return
 	}
-	withBody(r, body)
+	if truncated {
+		r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), origBody))
+	} else {
+		withBody(r, body)
+	}
 	s.forward(w, r)
 }
 
@@ -50,7 +58,10 @@ func (s *Server) updateConversationMetadata(w http.ResponseWriter, r *http.Reque
 // 请求体常带着自定义模型 id。原先 quietLeak 只 scrub 再转发，官方拿被改写的 id
 // 起不出标题。对本机自定义模型改为本地从首条用户消息推导标题，不再转发。
 func (s *Server) nameTab(w http.ResponseWriter, r *http.Request) {
-	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	const limit = 1 << 20
+	origBody := r.Body
+	body, _ := io.ReadAll(io.LimitReader(origBody, limit+1))
+	truncated := len(body) > limit
 	enc := r.Header.Get("Content-Encoding")
 	plain, err := protox.Plain(body, enc)
 	if err != nil {
@@ -58,7 +69,11 @@ func (s *Server) nameTab(w http.ResponseWriter, r *http.Request) {
 	}
 	entries := s.entries()
 	if leakedModel(plain, entries) == "" && leakedModel(body, entries) == "" {
-		withBody(r, body)
+		if truncated {
+			r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), origBody))
+		} else {
+			withBody(r, body)
+		}
 		s.forward(w, r)
 		return
 	}

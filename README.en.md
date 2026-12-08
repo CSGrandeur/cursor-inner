@@ -45,7 +45,7 @@ cursor-inner runs locally on your machine and brings three everyday workflows in
       <p>A dedicated <b>Accounts</b> tab manages multiple <b>Cursor</b> and <b>Antigravity</b> sessions side by side, putting whichever IDE you used most recently first.</p>
       <ul>
         <li><b>Flexible onboarding</b>: browser sign-in, pasted tokens/cookies, batch JSON import, importing the active IDE session, and local backup export.</li>
-        <li><b>Tiers &amp; clean switch</b>: inspect <code>ULTRA</code>, <code>PRO+</code>, <code>PRO</code>, and <code>FREE</code> quotas with reset timers; switching closes the app, writes credentials (incl. WSL and <code>state.vscdb</code>-less builds), and reopens cleanly.</li>
+        <li><b>Tiers &amp; clean switch</b>: inspect <code>ULTRA</code>, <code>PRO+</code>, <code>PRO</code>, <code>PLUS</code>, and <code>FREE</code> quotas with reset timers; switching closes the app, writes credentials (incl. WSL and <code>state.vscdb</code>-less builds), and reopens cleanly.</li>
       </ul>
     </td>
     <td width="33.3%" valign="top">
@@ -93,7 +93,7 @@ curl -fsSL https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/instal
 irm https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/install.ps1 | iex
 ```
 
-The installer detects your OS and CPU, verifies `SHA256SUMS.txt` from the release, and installs for the current user without administrator rights. Pin a version with `CURSOR_INNER_VERSION=v0.7.4`.
+The installer detects your OS and CPU, verifies `SHA256SUMS.txt` from the release, and installs for the current user without administrator rights. Pin a version with `CURSOR_INNER_VERSION=v0.7.5`.
 
 <details>
 <summary><b>Where it is installed</b></summary>
@@ -265,7 +265,7 @@ Requires Go 1.26 or later.
 go test ./...
 ./build.sh windows
 ./build.sh darwin arm64
-VERSION=v0.7.4 ./build.sh linux
+VERSION=v0.7.5 ./build.sh linux
 ```
 
 ## Acknowledgements

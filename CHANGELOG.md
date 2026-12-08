@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-08
+
+### Changed
+
+- Official-only proxy scope now also covers newer Cursor domains (`cursor.so`, `cursor-marketplace.com`, `cursorusercontent.com`, and `anysphere-binaries.s3.us-east-1.amazonaws.com`) and applies consistently to Codex when switching proxy scope.
+- Updated default context/output limits and reasoning controls for Qwen4 Max (including automatic non-thinking output capping to prevent range errors), DeepSeek V4 on Anthropic-compatible endpoints (thinking toggle and unsigned thinking block replay), Gemini 3/4, and MiniMax-M4.
+- Antigravity account quota display now recognizes Google AI Plus (`PLUS`) subscriptions.
+
+### Fixed
+
+- Fixed large outbound telemetry or metadata requests over 1 MB being truncated when custom model IDs were scrubbed.
+- Kept long-running custom-model sessions active past 6 hours instead of evicting them mid-turn, and prevented timed-out local runs from falling back to official servers.
+- Triggered automatic context compression when gateways report overflow via error codes or request-body byte limits instead of failing the turn.
+- Synced Antigravity 2.x's fallback OAuth token file alongside existing credentials during account switches and rollbacks.
+- Fixed Windows TCP connection table inspection offsets used for local proxy verification.
+
 ## [0.7.4] - 2026-12-06
 
 ### Added
@@ -732,7 +748,8 @@ First public release.
 - On Windows, launching from Explorer, the Start menu or at login opens a classic console window so the taskbar shows the cursor-inner icon.
 - One-line installers: `install.sh` for macOS and Linux, `install.ps1` for Windows, both verifying SHA-256 checksums.
 
-[Unreleased]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.4...HEAD
+[Unreleased]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.5...HEAD
+[0.7.5]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.1...v0.7.2

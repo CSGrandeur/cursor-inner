@@ -653,6 +653,22 @@ func anthropicEffort(effort string) string {
 	}
 }
 
+// deepseekAnthropicEffort 把 Cursor 思考档收成 DeepSeek Messages API 支持的 low / high / max。
+func deepseekAnthropicEffort(effort string) string {
+	switch strings.ToLower(strings.TrimSpace(effort)) {
+	case "":
+		return ""
+	case "low":
+		return "low"
+	case "medium", "high":
+		return "high"
+	case "xhigh", "max":
+		return "max"
+	default:
+		return effort
+	}
+}
+
 func openAIBody(m config.Model, req chatRequest) ([]byte, error) {
 	req.Messages = messagesWithCompatToolCallIDs(req.Messages)
 	type function struct {
@@ -695,7 +711,7 @@ func openAIBody(m config.Model, req chatRequest) ([]byte, error) {
 		StreamOptions      struct {
 			IncludeUsage bool `json:"include_usage"`
 		} `json:"stream_options"`
-	}{Model: m.Model, Stream: true, MaxTokens: req.MaxTokens, ReasoningEffort: requestEffort(req, m), PromptCacheKey: strings.TrimSpace(m.PromptCacheKey)}
+	}{Model: m.Model, Stream: true, MaxTokens: clampQwenMaxOut(m, req.MaxTokens), ReasoningEffort: requestEffort(req, m), PromptCacheKey: strings.TrimSpace(m.PromptCacheKey)}
 	if req.ToolChoice != "" {
 		body.ToolChoice = req.ToolChoice
 	}
@@ -718,7 +734,7 @@ func openAIBody(m config.Model, req chatRequest) ([]byte, error) {
 		body.ReasoningEffort = "none"
 		body.ThinkingBudget = nil
 	} else {
-		body.ThinkingBudget = qwenThinkingBudget(m)
+		body.ThinkingBudget = qwenThinkingBudgetCapped(m, body.MaxTokens)
 	}
 	if len(req.Tools) > 0 && ProfileOf(m).ParallelToolCalls {
 		yes := true
@@ -784,19 +800,33 @@ func anthropicBody(m config.Model, req chatRequest) ([]byte, error) {
 		Description string          `json:"description,omitempty"`
 		InputSchema json.RawMessage `json:"input_schema"`
 	}
+	type thinkingConfig struct {
+		Type string `json:"type"`
+	}
 	body := struct {
-		Model        string  `json:"model"`
-		System       []block `json:"system,omitempty"`
-		Messages     []msg   `json:"messages"`
-		Tools        []tool  `json:"tools,omitempty"`
-		Stream       bool    `json:"stream"`
-		MaxTokens    int     `json:"max_tokens"`
-		OutputConfig any     `json:"output_config,omitempty"`
+		Model        string          `json:"model"`
+		System       []block         `json:"system,omitempty"`
+		Messages     []msg           `json:"messages"`
+		Tools        []tool          `json:"tools,omitempty"`
+		Stream       bool            `json:"stream"`
+		MaxTokens    int             `json:"max_tokens"`
+		Thinking     *thinkingConfig `json:"thinking,omitempty"`
+		OutputConfig any             `json:"output_config,omitempty"`
 	}{Model: m.Model, Stream: true, MaxTokens: req.MaxTokens}
 	if req.System != "" {
 		body.System = []block{{Type: "text", Text: req.System, CacheControl: &cacheControl{Type: "ephemeral"}}}
 	}
-	if effort := anthropicEffort(m.Effort); effort != "" {
+	fam := DetectFamily(m)
+	if fam == FamilyDeepSeek {
+		if m.Reasoning {
+			body.Thinking = &thinkingConfig{Type: "enabled"}
+			if effort := deepseekAnthropicEffort(m.Effort); effort != "" {
+				body.OutputConfig = map[string]string{"effort": effort}
+			}
+		} else {
+			body.Thinking = &thinkingConfig{Type: "disabled"}
+		}
+	} else if effort := anthropicEffort(m.Effort); effort != "" {
 		body.OutputConfig = map[string]string{"effort": effort}
 	}
 	push := func(role string, b block) {
@@ -810,7 +840,7 @@ func anthropicBody(m config.Model, req chatRequest) ([]byte, error) {
 	for _, message := range req.Messages {
 		switch message.Role {
 		case "assistant":
-			if message.Reasoning != "" && message.ReasoningSignature != "" {
+			if message.Reasoning != "" && (message.ReasoningSignature != "" || fam == FamilyDeepSeek) {
 				push("assistant", block{Type: "thinking", Thinking: message.Reasoning, Signature: message.ReasoningSignature})
 			}
 			if message.Content != "" {

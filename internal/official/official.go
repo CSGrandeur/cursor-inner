@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Suffixes 是必须经代理的官方域名后缀，与 scripts/grok-leak-check.ps1、strict-egress.ps1 保持一致。
+// Suffixes 是必须经代理的官方域名后缀。
 var Suffixes = []string{
 	"grok.com",
 	"grok.bot",
@@ -17,8 +17,11 @@ var Suffixes = []string{
 	"spacexai.com",
 	"cursor.com",
 	"cursor.sh",
+	"cursor.so",
 	"cursorapi.com",
 	"cursor-cdn.com",
+	"cursor-marketplace.com",
+	"cursorusercontent.com",
 	"cursorvm.com",
 	"anysphere.co",
 	// Cursor 3.26 product.json 的 isolatedBackendTargets：Cursor 自己的独立后端（api.cursor.spacex.com 等）。
@@ -60,7 +63,8 @@ var Suffixes = []string{
 // Hosts 是只按完整主机名匹配的官方端点：它们的上级域名是公共云或第三方，不能按后缀收。
 // 依据是 inner.log 里 Grok Bot 桥的实际目标（2026-10-20 起直连）和 Cursor 3.26 product.json。
 var Hosts = []string{
-	"agent-stores.s3.us-east-1.amazonaws.com", // Grok Bot 的 agent store
+	"agent-stores.s3.us-east-1.amazonaws.com",       // Grok Bot 的 agent store
+	"anysphere-binaries.s3.us-east-1.amazonaws.com", // Cursor 客户端与工具二进制下载
 	"workoscdn.com",                // 登录页资源（只见过裸域名）
 	"cursor.blob.core.windows.net", // Cursor 远程服务器包下载（serverDownloadUrlTemplate）
 	"accounts.youtube.com",         // Google/Gemini 登录态同步（SetSID / CheckConnection），不收整站 youtube.com

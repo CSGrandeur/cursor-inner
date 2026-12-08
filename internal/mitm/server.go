@@ -511,7 +511,12 @@ func (s *Server) runSSE(w http.ResponseWriter, r *http.Request) {
 	session, err := s.hub.Wait(ctx, id)
 	cancel()
 	if err != nil {
-		slog.Debug("RunSSE 等不到 BidiAppend，转发官方", "request", id, "error", err)
+		slog.Debug("RunSSE 等不到 BidiAppend，准备检查归属", "request", id, "error", err)
+		if id != "" && s.hub.Owns(id) {
+			slog.Error("本机自定义模型回合等待超时，已拒绝转给官方", "path", r.URL.Path, "request", id, "error", err)
+			http.Error(w, "local model run timed out waiting for bidi", http.StatusBadGateway)
+			return
+		}
 	}
 	if err != nil || session == nil {
 		if id := leakedBidiModel(body, r.Header.Get("Content-Encoding"), s.entries()); id != "" {
@@ -774,25 +779,38 @@ func noteUnauthorized(r *http.Request, status int) {
 func (s *Server) forward(w http.ResponseWriter, r *http.Request) {
 	s.countOfficial()
 	if r.Body != nil {
-		head, _ := io.ReadAll(io.LimitReader(r.Body, leakScanLimit))
+		origBody := r.Body
+		head, _ := io.ReadAll(io.LimitReader(origBody, leakScanLimit+1))
+		truncated := len(head) > leakScanLimit
 		enc := r.Header.Get("Content-Encoding")
 		s.warnCustomModel(r.URL.Path, head, enc)
 		if quietLeak(r.URL.Path) {
-			if next, nextEnc, ok := scrubOutbound(head, enc, s.entries()); ok {
-				head = next
-				if nextEnc == "" {
-					r.Header.Del("Content-Encoding")
+			if !truncated {
+				if next, nextEnc, ok := scrubOutbound(head, enc, s.entries()); ok {
+					head = next
+					if nextEnc == "" {
+						r.Header.Del("Content-Encoding")
+					} else {
+						r.Header.Set("Content-Encoding", nextEnc)
+					}
+					r.ContentLength = int64(len(head))
+					r.Header.Set("Content-Length", strconv.Itoa(len(head)))
+					r.Body = io.NopCloser(bytes.NewReader(head))
 				} else {
-					r.Header.Set("Content-Encoding", nextEnc)
+					r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(head), origBody))
 				}
-				r.ContentLength = int64(len(head))
-				r.Header.Set("Content-Length", strconv.Itoa(len(head)))
-				r.Body = io.NopCloser(bytes.NewReader(head))
+			} else if enc == "" || strings.EqualFold(strings.TrimSpace(enc), "identity") {
+				// 超过 1MB 的未压缩正文只在头部做等长替换，并拼回剩余流，避免截断请求体。
+				next := scrubCustomIDs(head, s.entries())
+				if len(next) == len(head) {
+					head = next
+				}
+				r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(head), origBody))
 			} else {
-				r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(head), r.Body))
+				r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(head), origBody))
 			}
 		} else {
-			r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(head), r.Body))
+			r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(head), origBody))
 		}
 	}
 	resp, err := s.do(r.Context(), r, nil, false)

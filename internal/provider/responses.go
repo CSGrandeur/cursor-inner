@@ -59,7 +59,7 @@ func responsesBody(m config.Model, req chatRequest) ([]byte, error) {
 	}{
 		Model:           m.Model,
 		Stream:          true,
-		MaxOutputTokens: req.MaxTokens,
+		MaxOutputTokens: clampQwenMaxOut(m, req.MaxTokens),
 		PromptCacheKey:  strings.TrimSpace(m.PromptCacheKey),
 		Store:           false,
 	}

@@ -361,9 +361,9 @@ func (a *App) SetProxy(enabled bool, address string) error {
 	return nil
 }
 
-// SetProxyScope 切换 Cursor 和 Grok Bot 的代理范围（global / official）。
+// SetProxyScope 切换全部已接管客户端的代理范围（global / official）。
 // Cursor 的本机代理每次拨号都读当前设置，新连接立即按新范围走；
-// Grok Bot 经代理桥时只换桥里的分流，不重开；HTTP 代理从全局切到仅官方要改走代理桥，会重开一次 Grok Bot。
+// 其余桌面端经代理桥时只换桥里的分流，不重开；HTTP 代理从全局切到仅官方要改走代理桥，会重开一次。
 func (a *App) SetProxyScope(scope string) error {
 	switch scope {
 	case config.ScopeGlobal, config.ScopeOfficial:
@@ -378,6 +378,7 @@ func (a *App) SetProxyScope(scope string) error {
 	}
 	slog.Info("代理范围已切换", "scope", scope)
 	a.SyncGrok()
+	a.SyncCodex()
 	a.SyncAntigravity()
 	a.SyncGemini()
 	return nil

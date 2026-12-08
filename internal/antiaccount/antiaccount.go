@@ -38,7 +38,7 @@ type QuotaBucket struct {
 
 // QuotaInfo 记录最近一次查到的账号订阅档位与配额摘要。
 type QuotaInfo struct {
-	Tier      string        `json:"tier,omitempty"` // "ULTRA" | "PRO" | "FREE"
+	Tier      string        `json:"tier,omitempty"` // "ULTRA" | "PRO" | "PLUS" | "FREE"
 	Buckets   []QuotaBucket `json:"buckets,omitempty"`
 	Forbidden bool          `json:"forbidden,omitempty"`
 	UpdatedAt int64         `json:"updated_at,omitempty"`

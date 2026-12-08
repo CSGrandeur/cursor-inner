@@ -77,22 +77,30 @@ func parseTCPTable(buf []byte, family uint32) []Conn {
 			break
 		}
 		row := buf[off : off+rowSize]
-		state := binary.LittleEndian.Uint32(row[0:])
+		var state uint32
 		var addr netip.Addr
-		var rport []byte
+		var lport, rport []byte
 		if family == windows.AF_INET {
+			// MIB_TCPROW_OWNER_PID (24B): state[0:4], localAddr[4:8], localPort[8:12],
+			// remoteAddr[12:16], remotePort[16:20], owningPid[20:24].
+			state = binary.LittleEndian.Uint32(row[0:4])
+			lport = row[8:12]
 			var a [4]byte
 			copy(a[:], row[12:16])
 			addr = netip.AddrFrom4(a)
-			rport = row[20:24]
+			rport = row[16:20]
 		} else {
+			// MIB_TCP6ROW_OWNER_PID (56B): localAddr[0:16], localScope[16:20], localPort[20:24],
+			// remoteAddr[24:40], remoteScope[40:44], remotePort[44:48], state[48:52], owningPid[52:56].
+			lport = row[20:24]
 			var a [16]byte
 			copy(a[:], row[24:40])
 			addr = netip.AddrFrom16(a)
-			rport = row[48:52]
+			rport = row[44:48]
+			state = binary.LittleEndian.Uint32(row[48:52])
 		}
 		out = append(out, Conn{
-			LocalPort:  bePort(row[8:12]),
+			LocalPort:  bePort(lport),
 			RemoteIP:   addr,
 			RemotePort: bePort(rport),
 			PID:        binary.LittleEndian.Uint32(row[rowSize-4:]),

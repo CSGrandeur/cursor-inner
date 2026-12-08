@@ -232,7 +232,14 @@ func writeFallbackFile(a Account) error {
 	return writeFallbackFileToDir(geminiDir(), a)
 }
 
-// writeFallbackFileToDir 把 OAuth 凭据写入指定 .gemini 目录的 jetski-standalone-oauth-token。
+// hubFallbackPath 返回 Antigravity Hub 2.x 桌面端自身数据目录内的回退凭据路径。
+func hubFallbackPath(dir string) string {
+	return filepath.Join(dir, "antigravity", "antigravity-oauth-token")
+}
+
+// writeFallbackFileToDir 把 OAuth 凭据写入指定 .gemini 目录的 jetski-standalone-oauth-token；
+// 若 Hub 桌面端数据目录（.gemini/antigravity）已存在，则一并同步写入 antigravity-oauth-token，
+// 避免 Windows 系统凭据库不可用时 Hub 回退到旧号凭据。
 // 同一账号重刷时保留原 writer_id；切换到不同账号时不沿用旧账号的 writer_id，避免跨号串会话标识。
 func writeFallbackFileToDir(dir string, a Account) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -248,7 +255,20 @@ func writeFallbackFileToDir(dir string, a Account) error {
 	if err := fsutil.WriteFile(path, raw); err != nil {
 		return err
 	}
-	return os.Chmod(path, 0o600)
+	if err := os.Chmod(path, 0o600); err != nil {
+		return err
+	}
+	hubDir := filepath.Join(dir, "antigravity")
+	if info, statErr := os.Stat(hubDir); statErr == nil && info.IsDir() {
+		hubPath := hubFallbackPath(dir)
+		if err := fsutil.WriteFile(hubPath, raw); err != nil {
+			return err
+		}
+		if err := os.Chmod(hubPath, 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func readWriterIDForAccount(path, email string) string {
@@ -372,6 +392,7 @@ func readFallbackFileFromDir(dir string) (email string, t Token, ok bool) {
 	}
 	for _, p := range []string{
 		filepath.Join(dir, "jetski-standalone-oauth-token"),
+		hubFallbackPath(dir),
 		filepath.Join(dir, "antigravity-cli", "antigravity-oauth-token"),
 	} {
 		raw, err := os.ReadFile(p)

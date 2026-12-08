@@ -230,6 +230,8 @@ func queryTier(ctx context.Context, client *http.Client, accessToken, userAgent 
 		return "ULTRA", true, false
 	case strings.Contains(low, "pro"):
 		return "PRO", true, false
+	case strings.Contains(low, "plus"):
+		return "PLUS", true, false
 	default:
 		return "FREE", true, false
 	}

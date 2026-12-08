@@ -80,6 +80,9 @@ func reportTrace(fn Trace, ev TraceEvent) {
 	fn(ev)
 }
 
+// maxTraceBodyBytes 限制内存里缓存的单条请求/响应正文上限，避免长 SSE 回合放大内存占用。
+const maxTraceBodyBytes = 8 << 20
+
 type bodyTee struct {
 	rc  io.ReadCloser
 	buf bytes.Buffer
@@ -88,7 +91,13 @@ type bodyTee struct {
 func (b *bodyTee) Read(p []byte) (int, error) {
 	n, err := b.rc.Read(p)
 	if n > 0 {
-		b.buf.Write(p[:n])
+		if room := maxTraceBodyBytes - b.buf.Len(); room > 0 {
+			keep := n
+			if keep > room {
+				keep = room
+			}
+			b.buf.Write(p[:keep])
+		}
 	}
 	return n, err
 }
@@ -117,7 +126,13 @@ func (w *traceWriter) Write(p []byte) (int, error) {
 	}
 	n, err := w.ResponseWriter.Write(p)
 	if n > 0 {
-		w.body.Write(p[:n])
+		if room := maxTraceBodyBytes - w.body.Len(); room > 0 {
+			keep := n
+			if keep > room {
+				keep = room
+			}
+			w.body.Write(p[:keep])
+		}
 	}
 	return n, err
 }

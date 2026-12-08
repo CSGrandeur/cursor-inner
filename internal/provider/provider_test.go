@@ -85,7 +85,7 @@ func TestDeepSeekVariantLimits(t *testing.T) {
 		{"deepseek-flash", 1000000, 256000},
 		{"deepseek-v4-pro", 1000000, 256000},
 		{"deepseek-chat", 0, 0},
-		{"deepseek-reasoner", 0, 0},
+		{"deepseek-reasoner", 128000, 65536},
 	}
 	for _, tc := range cases {
 		c, o := deepseekVariantLimits(tc.model)
