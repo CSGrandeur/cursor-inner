@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  Per-app proxy for Codex, Antigravity, Cursor, Grok &amp; Gemini (no system TUN) · Cursor &amp; Antigravity account switcher · Custom models in Cursor
+  Per-app proxy for Codex, Antigravity, Cursor, Grok &amp; Gemini (no system TUN) · Cursor / Antigravity account switcher · Custom models in Cursor
 </p>
 
 <p align="center">
@@ -26,7 +26,7 @@
 
 ---
 
-A small local tool for three things that come up every day with AI desktop apps: routing specific clients through your proxy without turning on a system-wide TUN, switching between multiple Cursor and Antigravity accounts, and calling your own model APIs inside Cursor. Runs on Windows, macOS, and Linux, supports English and Chinese in the UI, and listens on `127.0.0.1` only.
+A small local tool for three things that come up every day with AI desktop apps: routing specific clients through your proxy without a system-wide TUN, switching between multiple Cursor and Antigravity accounts, and calling your own model APIs inside Cursor. Runs on Windows, macOS, and Linux, supports English and Chinese in the UI, and listens on `127.0.0.1` only.
 
 > Third-party model APIs bill according to their own pricing. cursor-inner is an independent open-source project and is not affiliated with Cursor, Anthropic, Google, OpenAI, or xAI.
 
@@ -36,38 +36,40 @@ A small local tool for three things that come up every day with AI desktop apps:
 
 Point it at one outbound proxy (`socks5` or `http`, with or without auth) to route **Codex**, **Antigravity**, **Cursor**, **Grok**, and **Gemini** individually—without editing system proxy settings or `hosts`.
 
-- **Official-only by default**: only official endpoints (OpenAI, Google / Antigravity / Gemini, Cursor, x.ai) go through your proxy while LAN and regular browsing stay direct. You can switch to **Global**, or turn on official-only TUN / Strict mode when needed.
-- **Covers WSL**: taking over Antigravity also routes its WSL language server and remote downloads through your proxy without touching system or WSL config files.
+- **Official-only by default** — Only official endpoints (OpenAI, Google / Antigravity / Gemini, Cursor, x.ai) go through your proxy while LAN and regular browsing stay direct. Switch to **Global** or turn on official-only TUN / Strict mode whenever needed.
+- **Covers WSL** — Taking over Antigravity also routes its WSL language server and remote downloads through your proxy without touching system or WSL config files.
 
 ### 2. Cursor & Antigravity account switching
 
 Keep multiple **Cursor** and **Antigravity** accounts in the **Accounts** tab. Whichever app you used most recently moves to the first subtab automatically.
 
-- **Multiple import options**: sign in via browser, paste tokens or cookies, batch-import JSON, or import the account currently signed into the app. Export backups stay local.
-- **Quotas & switching**: view `ULTRA`, `PRO+`, `PRO`, `PLUS`, and `FREE` tiers, remaining quota, and reset timers. Switching closes the running app, writes credentials, and reopens it under your active takeover settings.
+- **Multiple import options** — Sign in via browser, paste tokens or cookies, batch-import JSON, or import the account currently signed into the app. Export backups stay local.
+- **Quotas & switching** — View `ULTRA`, `PRO+`, `PRO`, `PLUS`, and `FREE` tiers, remaining quota, and reset timers. Switching closes the running app, writes host and WSL credentials atomically (rolling back on failure), and reopens it under active takeover settings.
 
 ### 3. Custom models in Cursor
 
 Add OpenAI Chat, OpenAI Responses, or Anthropic-compatible endpoints. They are appended to the end of Cursor's model list while official models pass through untouched.
 
-- **Provider groups**: share base URL, API type, and key across models from the same provider, switch between multiple plans (e.g., Pay-as-you-go / Token Plan) from the group header, or override settings per model.
-- **Works with Agent tools**: discover upstream models and run capability/speed tests. Models with tool-calling support can read and edit files, run commands, invoke MCP tools, and spawn subagents, with safe resume and fallback models on rate limits or auth errors.
+- **Provider groups** — Share base URL, API type, and key across models from the same provider, switch between plans (e.g., Pay-as-you-go / Token Plan) from the group header, or override settings per model.
+- **Works with Agent tools** — Discover upstream models and run capability/speed tests. Models with tool-calling support can read and edit files, run commands, invoke MCP tools, and spawn subagents, with safe resume and fallback models on rate limits or auth errors.
 
 ## Screenshots
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-accounts-en-dark.png">
-    <img src="docs/images/window-accounts-en-light.png" alt="Accounts tab for Cursor and Antigravity" width="90%">
+    <img src="docs/images/window-accounts-en-light.png" alt="Accounts tab for Cursor and Antigravity" width="92%">
   </picture>
   <br>
-  <sub>Accounts: view tiers and remaining quotas, and switch Cursor / Antigravity accounts in one click</sub>
+  <sub>Accounts: view subscription tiers and remaining quotas, and switch Cursor / Antigravity accounts in one click</sub>
 </p>
+
+<br>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-en-dark.png">
-    <img src="docs/images/window-en-light.png" alt="Custom models and provider groups" width="90%">
+    <img src="docs/images/window-en-light.png" alt="Custom models and provider groups" width="92%">
   </picture>
   <br>
   <sub>Models: provider groups, plan selector, capability probe, and upstream model discovery</sub>
@@ -92,11 +94,9 @@ The installer picks the right binary for your OS and CPU, verifies `SHA256SUMS.t
 <details>
 <summary>Install paths</summary>
 
-| Platform | Location | How to run |
-| --- | --- | --- |
-| Windows | `%LOCALAPPDATA%\Programs\cursor-inner\` | `cursor-inner` from the Start menu |
-| macOS | `~/.local/bin/cursor-inner` | Run `cursor-inner` in Terminal |
-| Linux | `~/.local/bin/cursor-inner` | App menu or run `cursor-inner` in a terminal |
+- **Windows**: `%LOCALAPPDATA%\Programs\cursor-inner\` (launch from the Start menu)
+- **macOS**: `~/.local/bin/cursor-inner` (run `cursor-inner` in Terminal)
+- **Linux**: `~/.local/bin/cursor-inner` (launch from the app menu or terminal)
 
 </details>
 
@@ -105,11 +105,9 @@ The installer picks the right binary for your OS and CPU, verifies `SHA256SUMS.t
 
 On first Cursor takeover, cursor-inner generates a local root certificate (`cursor-inner Local CA`) and asks your OS to trust it. Without this, Cursor cannot connect through the local proxy.
 
-| Platform | Prompt |
-| --- | --- |
-| Windows | Certificate install dialog — choose Yes |
-| macOS | Login password prompt to add and trust the certificate in your login keychain |
-| Linux | polkit prompt (also installs `certutil` if missing) |
+- **Windows**: Certificate install dialog — choose Yes.
+- **macOS**: Login password prompt to add and trust the certificate in your login keychain.
+- **Linux**: polkit prompt (also installs `certutil` if missing).
 
 On headless systems, the settings page and terminal print a `sudo` command you can copy.
 
@@ -118,17 +116,23 @@ On headless systems, the settings page and terminal print a `sudo` command you c
 <details>
 <summary>Manual download</summary>
 
-Grab the archive for your platform from [Releases](https://github.com/CSGrandeur/cursor-inner/releases/latest):
+Download from [Releases](https://github.com/CSGrandeur/cursor-inner/releases/latest):
 
-| Platform | File |
-| --- | --- |
-| Windows 10 / 11 | `cursor-inner-<version>-windows-amd64.exe` |
-| macOS (Apple silicon / Intel) | `cursor-inner-<version>-darwin-arm64.tar.gz` / `darwin-amd64.tar.gz` |
-| Linux (x86_64 / ARM64) | `cursor-inner-<version>-linux-amd64.tar.gz` / `linux-arm64.tar.gz` |
+- **Windows 10 / 11**: `cursor-inner-<version>-windows-amd64.exe`
+- **macOS**: `cursor-inner-<version>-darwin-arm64.tar.gz` (Apple silicon) / `darwin-amd64.tar.gz` (Intel)
+- **Linux**: `cursor-inner-<version>-linux-amd64.tar.gz` (x86_64) / `linux-arm64.tar.gz` (ARM64)
 
-Binaries are not code-signed. Using the install script normally avoids Gatekeeper/SmartScreen blocks. If you downloaded manually from a browser:
-- **Windows**: run `Unblock-File .\cursor-inner-<version>-windows-amd64.exe` in PowerShell first.
-- **macOS**: run `xattr -d com.apple.quarantine cursor-inner` first.
+Binaries are not code-signed. The install script normally avoids Gatekeeper/SmartScreen prompts. If you downloaded manually from a browser:
+
+```powershell
+# Windows (PowerShell)
+Unblock-File .\cursor-inner-<version>-windows-amd64.exe
+```
+
+```bash
+# macOS
+xattr -d com.apple.quarantine cursor-inner
+```
 
 </details>
 
@@ -145,25 +149,21 @@ Binaries are not code-signed. Using the install script normally avoids Gatekeepe
 
 ### Tabs at a glance
 
-Append `#models`, `#accounts`, `#network`, `#general`, or `#update` to jump straight to a tab.
+Append the hash to jump straight to a tab:
 
-| Tab | What's in it |
-| --- | --- |
-| **Models** | Cursor only. Add models and provider groups, switch plans, test capabilities, and duplicate entries. Optionally override context window, max output, image caps, reasoning, Fast mode, cache key, and comma-separated fallback models. |
-| **Accounts** | Manage Cursor (JWT / cookie / `user_xxx::eyJ...` / JSON) and Antigravity (`1//` refresh token / JSON) sessions. Browser login, import active session, in-place quota refresh, local backup export, and atomic host + WSL credential writes with automatic rollback. |
-| **Network** | Outbound proxy (leave blank for direct; bare `host:port` auto-detects socks5 vs http), scope (**Global** / **Official only**), per-app takeover toggles for all five clients, TUN mode, and Strict mode. If started before your proxy software, it waits (`Waiting for proxy…`) and attaches automatically without leaking official traffic direct. |
-| **General** | OpenAI-compatible image generation endpoint (`GenerateImage` in Agent), start at login, plus **Run in background** and **Notifications** on Windows. |
-| **Update** | Check and install signed releases. Cursor and Grok keep running across hot handover; failed checks roll back automatically. |
+- **Models** `#models` — Cursor only. Add models and provider groups, switch plans, test capabilities, and duplicate entries. Optionally override context window, max output, image limits, reasoning, Fast mode, cache key, and comma-separated fallback models.
+- **Accounts** `#accounts` — Manage Cursor (JWT / cookie / `user_xxx::eyJ...` / JSON) and Antigravity (`1//` refresh token / JSON) sessions with browser sign-in, active-session import, in-place quota refresh, local backup export, and atomic host + WSL credential writes with automatic rollback.
+- **Network** `#network` — Configure the outbound proxy (blank for direct; bare `host:port` auto-detects socks5 vs http), scope (**Global** / **Official only**), per-app takeover toggles for all five clients, TUN mode, and Strict mode. If started before your proxy software, it waits (`Waiting for proxy…`) and attaches automatically without leaking official traffic direct.
+- **General** `#general` — OpenAI-compatible image generation endpoint (`GenerateImage` in Agent), start at login, plus **Run in background** and **Notifications** on Windows.
+- **Update** `#update` — Check and install signed releases. Cursor and Grok keep running across hot handover; failed checks roll back automatically.
 
 <details>
 <summary>Command-line flags</summary>
 
-| Flag | Effect |
-| --- | --- |
-| `--no-takeover` | Open the settings page only; do not touch Cursor settings or close Cursor |
-| `--debug` | Run a separate copy with a temporary data directory; leaves active Cursor and Grok untouched |
-| `--verbose` | Print debug logs to the console |
-| `--data-dir <dir>` | Use a custom data directory |
+- `--no-takeover` — Open the settings page only; do not touch Cursor settings or close Cursor
+- `--debug` — Run a separate copy with a temporary data directory; leaves active Cursor and Grok untouched
+- `--verbose` — Print debug logs to the console
+- `--data-dir <dir>` — Use a custom data directory
 
 </details>
 
@@ -176,9 +176,9 @@ Append `#models`, `#accounts`, `#network`, `#general`, or `#update` to jump stra
   </picture>
 </p>
 
-- **Cursor**: proxy-aware traffic hits `127.0.0.1` first. Custom models call your configured API directly from this machine; official requests go to Cursor as-is; unrelated hosts tunnel without decryption.
-- **Codex / Antigravity (incl. WSL) / Grok / Gemini**: routed through per-process proxy settings and local loopback bridges to your outbound proxy without a system TUN. Under **Official only**, non-official hosts connect directly.
-- **Gemini Desktop note**: recent Gemini Desktop builds reject `--proxy-server` on the command line, so takeover sets per-process proxy environment variables and disables QUIC while its web view uses the system proxy or official-only TUN.
+- **Cursor** — Proxy-aware traffic hits `127.0.0.1` first. Custom models call your configured API directly from this machine; official requests go to Cursor as-is; unrelated hosts tunnel without decryption.
+- **Codex / Antigravity (incl. WSL) / Grok / Gemini** — Routed through per-process proxy settings and local loopback bridges to your outbound proxy without a system TUN. Under **Official only**, non-official hosts connect directly.
+- **Gemini Desktop** — Recent builds reject `--proxy-server` on the command line, so takeover sets per-process proxy environment variables and disables QUIC while its web view uses the system proxy or official-only TUN.
 
 ## Known limitations
 
@@ -216,11 +216,11 @@ Active tool calls stay alive via execution heartbeats. If a stream drops early, 
 <details>
 <summary>Where are API keys and account tokens stored?</summary>
 
-| Platform | Data directory |
-| --- | --- |
-| Windows | `%APPDATA%\cursor-inner\` |
-| macOS | `~/Library/Application Support/cursor-inner/` |
-| Linux | `~/.config/cursor-inner/` (or `$XDG_CONFIG_HOME/cursor-inner/`) |
+Data directory paths:
+
+- **Windows**: `%APPDATA%\cursor-inner\`
+- **macOS**: `~/Library/Application Support/cursor-inner/`
+- **Linux**: `~/.config/cursor-inner/` (or `$XDG_CONFIG_HOME/cursor-inner/`)
 
 `config.json` stores switches, proxy settings, and custom models (**API keys are stored in plain text**). `cursor-accounts.json` and `antigravity-accounts.json` store saved account tokens. All files are user-readable only, and all local listeners bind to `127.0.0.1`.
 
@@ -246,14 +246,27 @@ Official models are unaffected, and custom models run locally. If a Cursor updat
 1. Turn off start at login if enabled, then click **Quit**.
 2. Remove the local root certificate:
 
-   | Platform | Command |
-   | --- | --- |
-   | Windows | `certutil -user -delstore Root "cursor-inner Local CA"` |
-   | macOS | `security delete-certificate -c "cursor-inner Local CA" ~/Library/Keychains/login.keychain-db` |
-   | Linux (NSS) | `certutil -d sql:$HOME/.pki/nssdb -D -n "cursor-inner Local CA"` |
-   | Debian / Ubuntu | `sudo rm /usr/local/share/ca-certificates/cursor-inner.crt && sudo update-ca-certificates --fresh` |
-   | Fedora / RHEL | `sudo rm /etc/pki/ca-trust/source/anchors/cursor-inner.pem && sudo update-ca-trust` |
-   | Arch and others | `sudo trust anchor --remove ~/.config/cursor-inner/ca/ca.crt` |
+```powershell
+# Windows
+certutil -user -delstore Root "cursor-inner Local CA"
+```
+
+```bash
+# macOS
+security delete-certificate -c "cursor-inner Local CA" ~/Library/Keychains/login.keychain-db
+
+# Linux (NSS)
+certutil -d sql:$HOME/.pki/nssdb -D -n "cursor-inner Local CA"
+
+# Debian / Ubuntu
+sudo rm /usr/local/share/ca-certificates/cursor-inner.crt && sudo update-ca-certificates --fresh
+
+# Fedora / RHEL
+sudo rm /etc/pki/ca-trust/source/anchors/cursor-inner.pem && sudo update-ca-trust
+
+# Arch and others
+sudo trust anchor --remove ~/.config/cursor-inner/ca/ca.crt
+```
 
 3. Delete the data directory and binary. If installed via script, also remove `cursor-inner.lnk` from the Start menu (Windows) or `~/.local/share/applications/cursor-inner.desktop` (Linux).
 
