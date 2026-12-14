@@ -44,11 +44,11 @@ $ErrorActionPreference = 'Stop'
 $OfficialSuffixes = @('grok.com', 'grok.bot', 'x.ai', 'spacexai.com', 'cursor.com', 'cursor.sh', 'cursor.so', 'cursorapi.com', 'cursor-cdn.com', 'cursor-marketplace.com', 'cursorusercontent.com', 'cursorvm.com', 'anysphere.co', 'cursor.spacex.com', 'cursor-staging.spacex.com', 'openai.com', 'chatgpt.com', 'oaistatic.com', 'oaiusercontent.com', 'oaistatsig.com', 'google', 'goog', 'google.com', 'google.dev', 'withgoogle.com', 'googleapis.com', 'googleusercontent.com', 'gstatic.com', 'gvt1.com', 'gvt2.com', 'g.co')
 $OfficialExactHosts = @('agent-stores.s3.us-east-1.amazonaws.com', 'anysphere-binaries.s3.us-east-1.amazonaws.com', 'workoscdn.com', 'cursor.blob.core.windows.net', 'accounts.youtube.com')
 $OfficialHosts = @(
-  'grok.com', 'www.grok.com', 'accounts.grok.com', 'assets.grok.com', 'api.grok.com', 'pages.grok.bot',
-  'x.ai', 'www.x.ai', 'api.x.ai', 'accounts.x.ai', 'auth.x.ai', 'console.x.ai', 'docs.x.ai', 'grok.x.ai', 'cdn.x.ai',
+  'grok.com', 'www.grok.com', 'accounts.grok.com', 'assets.grok.com', 'api.grok.com', 'connectors-gateway.grok.com', 'pages.grok.bot',
+  'x.ai', 'www.x.ai', 'api.x.ai', 'status.x.ai', 'accounts.x.ai', 'auth.x.ai', 'console.x.ai', 'docs.x.ai', 'grok.x.ai', 'cdn.x.ai',
   'spacexai.com', 'www.spacexai.com',
-  'cursor.com', 'www.cursor.com', 'api.cursor.com', 'downloads.cursor.com', 'docs.cursor.com', 'forum.cursor.com', 'authenticator.cursor.sh',
-  'cursor.sh', 'api1.cursor.sh', 'api2.cursor.sh', 'api3.cursor.sh', 'api4.cursor.sh', 'api5.cursor.sh', 'repo42.cursor.sh', 'metrics.cursor.sh', 'prod.authentication.cursor.sh',
+  'cursor.com', 'www.cursor.com', 'api.cursor.com', 'api.origin.cursor.com', 'downloads.cursor.com', 'docs.cursor.com', 'forum.cursor.com', 'authenticator.cursor.sh',
+  'cursor.sh', 'api1.cursor.sh', 'api2.cursor.sh', 'api3.cursor.sh', 'api4.cursor.sh', 'api5.cursor.sh', 'agent.api5.cursor.sh', 'repo42.cursor.sh', 'metrics.cursor.sh', 'prod.authentication.cursor.sh',
   'marketplace.cursorapi.com', 'cursor-cdn.com', 'anysphere.co',
   'openai.com', 'api.openai.com', 'auth.openai.com', 'chatgpt.com', 'ab.chatgpt.com', 'chat.openai.com',
   'oaistatic.com', 'cdn.oaistatic.com', 'oaiusercontent.com', 'oaistatsig.com',
@@ -234,6 +234,17 @@ foreach ($name in $ProcessName) {
   if (-not $root) { Write-Output "未运行：$name"; continue }
   $exe = ($all | Where-Object { $_.ProcessId -eq $root.Id }).ExecutablePath
   foreach ($p in $all) { if ($p.ExecutablePath -and $p.ExecutablePath -ieq $exe) { $apps[[int]$p.ProcessId] = $name } }
+  if ($name -eq 'Cursor' -and $exe) {
+    $helperNode = Join-Path (Split-Path $exe -Parent) 'resources\app\resources\helpers\node.exe'
+    foreach ($p in $all) {
+      if ($p.Name -ieq 'node.exe' -and (
+        ($p.CommandLine -match 'agent-host-daemon' -and $p.CommandLine -match 'daemon\.cjs') -or
+        ($p.ExecutablePath -and $p.ExecutablePath -ieq $helperNode)
+      )) {
+        $apps[[int]$p.ProcessId] = 'Cursor(Daemon)'
+      }
+    }
+  }
   $main = $all | Where-Object { $_.ExecutablePath -ieq $exe -and $_.CommandLine -notmatch '--type=' } | Select-Object -First 1
   Write-Output ("{0}：{1} 个进程，{2}" -f $name, @($apps.Values | Where-Object { $_ -eq $name }).Count, $exe)
   if ($name -eq 'Grok Bot' -and $main) {

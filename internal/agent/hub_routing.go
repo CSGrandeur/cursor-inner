@@ -137,8 +137,10 @@ func (h *Hub) applyOriginalLocked(id, original string, msg *cursorpb.AgentClient
 		switch {
 		case msg.GetInteractionResponse() != nil && !source.Finished():
 			source.deliverInteraction(msg.GetInteractionResponse())
-		case msg.GetKvClientMessage() != nil && !source.Finished():
-			source.deliverKV(msg.GetKvClientMessage())
+		case msg.GetKvClientMessage() != nil:
+			if !source.Finished() {
+				source.deliverKV(msg.GetKvClientMessage())
+			}
 		case msg.GetConversationAction() != nil:
 			source.deliverAction(msg.GetConversationAction())
 		default:
@@ -158,6 +160,9 @@ func (h *Hub) applyOriginalLocked(id, original string, msg *cursorpb.AgentClient
 			source.deliverAction(msg.GetConversationAction())
 			return Route{RequestID: id, Local: true}, nil, false
 		}
+	}
+	if msg.GetKvClientMessage() != nil && h.history != nil && h.history.LoadRun(original) != "" {
+		return Route{RequestID: id, Local: true}, nil, false
 	}
 	return h.applyLocked(id, msg)
 }

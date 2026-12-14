@@ -42,11 +42,11 @@ $installed = Join-Path $home2 'strict-egress.ps1'
 $OfficialSuffixes = @('grok.com', 'grok.bot', 'x.ai', 'spacexai.com', 'cursor.com', 'cursor.sh', 'cursor.so', 'cursorapi.com', 'cursor-cdn.com', 'cursor-marketplace.com', 'cursorusercontent.com', 'cursorvm.com', 'anysphere.co', 'cursor.spacex.com', 'cursor-staging.spacex.com', 'openai.com', 'chatgpt.com', 'oaistatic.com', 'oaiusercontent.com', 'oaistatsig.com', 'google', 'goog', 'google.com', 'google.dev', 'withgoogle.com', 'googleapis.com', 'googleusercontent.com', 'gstatic.com', 'gvt1.com', 'gvt2.com', 'g.co')
 $OfficialExactHosts = @('agent-stores.s3.us-east-1.amazonaws.com', 'anysphere-binaries.s3.us-east-1.amazonaws.com', 'workoscdn.com', 'cursor.blob.core.windows.net', 'accounts.youtube.com')
 $OfficialHosts = @(
-  'grok.com', 'www.grok.com', 'accounts.grok.com', 'assets.grok.com', 'api.grok.com', 'pages.grok.bot',
-  'x.ai', 'www.x.ai', 'api.x.ai', 'accounts.x.ai', 'auth.x.ai', 'console.x.ai', 'docs.x.ai', 'grok.x.ai', 'cdn.x.ai',
+  'grok.com', 'www.grok.com', 'accounts.grok.com', 'assets.grok.com', 'api.grok.com', 'connectors-gateway.grok.com', 'pages.grok.bot',
+  'x.ai', 'www.x.ai', 'api.x.ai', 'status.x.ai', 'accounts.x.ai', 'auth.x.ai', 'console.x.ai', 'docs.x.ai', 'grok.x.ai', 'cdn.x.ai',
   'spacexai.com', 'www.spacexai.com',
-  'cursor.com', 'www.cursor.com', 'api.cursor.com', 'downloads.cursor.com', 'docs.cursor.com', 'forum.cursor.com', 'authenticator.cursor.sh',
-  'cursor.sh', 'api1.cursor.sh', 'api2.cursor.sh', 'api3.cursor.sh', 'api4.cursor.sh', 'api5.cursor.sh', 'repo42.cursor.sh', 'metrics.cursor.sh', 'prod.authentication.cursor.sh',
+  'cursor.com', 'www.cursor.com', 'api.cursor.com', 'api.origin.cursor.com', 'downloads.cursor.com', 'docs.cursor.com', 'forum.cursor.com', 'authenticator.cursor.sh',
+  'cursor.sh', 'api1.cursor.sh', 'api2.cursor.sh', 'api3.cursor.sh', 'api4.cursor.sh', 'api5.cursor.sh', 'agent.api5.cursor.sh', 'repo42.cursor.sh', 'metrics.cursor.sh', 'prod.authentication.cursor.sh',
   'marketplace.cursorapi.com', 'cursor-cdn.com', 'anysphere.co',
   'openai.com', 'api.openai.com', 'auth.openai.com', 'chatgpt.com', 'ab.chatgpt.com', 'chat.openai.com',
   'oaistatic.com', 'cdn.oaistatic.com', 'oaiusercontent.com', 'oaistatsig.com',
@@ -108,13 +108,24 @@ function Assert-Admin {
 function Find-Programs {
   $found = @()
   foreach ($name in 'Grok Bot', 'Cursor') {
+    $exe = ''
     $p = Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1
-    if ($p) { $found += $p.Path; continue }
-    foreach ($guess in (Join-Path $env:LOCALAPPDATA "Programs\$name\$name.exe"), (Join-Path $env:LOCALAPPDATA "Programs\cursor\Cursor.exe")) {
-      if ((Split-Path $guess -Leaf) -eq "$name.exe" -and (Test-Path $guess)) { $found += $guess; break }
+    if ($p) {
+      $exe = $p.Path
+    } else {
+      foreach ($guess in (Join-Path $env:LOCALAPPDATA "Programs\$name\$name.exe"), (Join-Path $env:LOCALAPPDATA "Programs\cursor\Cursor.exe")) {
+        if ((Split-Path $guess -Leaf) -eq "$name.exe" -and (Test-Path $guess)) { $exe = $guess; break }
+      }
+    }
+    if ($exe) {
+      $found += $exe
+      if ($name -eq 'Cursor') {
+        $helperNode = Join-Path (Split-Path $exe -Parent) 'resources\app\resources\helpers\node.exe'
+        if (Test-Path $helperNode) { $found += $helperNode }
+      }
     }
   }
-  return $found
+  return @($found | Select-Object -Unique)
 }
 
 function Apply-Rules([string[]]$programs, [string]$proxy) {

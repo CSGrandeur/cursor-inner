@@ -196,3 +196,114 @@ func TestBootstrapStatsigRewriteStaysOffConsole(t *testing.T) {
 		t.Fatalf("file log must still record rewrite: %q", file.String())
 	}
 }
+
+func dynamicConfigs(t *testing.T, cfg string) map[string]map[string]any {
+	t.Helper()
+	var m struct {
+		DC map[string]map[string]any `json:"dynamic_configs"`
+	}
+	if err := json.Unmarshal([]byte(cfg), &m); err != nil {
+		t.Fatal(err)
+	}
+	return m.DC
+}
+
+func TestBootstrapStatsigTurnsOffProxyBypassGatesAndConfigs(t *testing.T) {
+	for _, mode := range []string{"djb2", "sha256", "none"} {
+		fg := map[string]any{
+			statsigGateKey("agent_host_local_loop", mode):          map[string]any{"value": true},
+			statsigGateKey("nal_websocket_client", mode):           map[string]any{"value": true, "rule_id": "ws"},
+			statsigGateKey("agent_websocket_cold_pool_dial", mode): map[string]any{"value": true},
+			statsigGateKey("ws_dark_durability_probe", mode):       map[string]any{"value": true},
+			statsigGateKey("quic_udp_reachability_probe", mode):    map[string]any{"value": true},
+			statsigGateKey("http1_keepalive_disabled", mode):       map[string]any{"value": true},
+			statsigGateKey("http2_proxy_tunnel_disabled", mode):    map[string]any{"value": true},
+			"unrelated_gate": map[string]any{"value": true},
+		}
+		dc := map[string]any{
+			statsigGateKey("run_inference_websocket_client", mode): map[string]any{
+				"value": map[string]any{"enabled": true, "treatment_percent": 100, "maxConnections": 2},
+			},
+			"unrelated_config": map[string]any{"value": map[string]any{"enabled": true}},
+		}
+		rawCfg, err := json.Marshal(map[string]any{
+			"hash_used":       mode,
+			"feature_gates":   fg,
+			"dynamic_configs": dc,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, changed, err := rewriteBootstrapBody(bootstrapProto(string(rawCfg)), "application/proto")
+		if err != nil {
+			t.Fatalf("%s: %v", mode, err)
+		}
+		if len(changed) != 8 {
+			t.Fatalf("%s: changed=%v, want 8 items", mode, changed)
+		}
+		cfg, _ := configOf(t, out)
+		gotFG := gates(t, cfg)
+		for _, name := range append([]string{"agent_host_local_loop"}, proxyBypassGates...) {
+			k := statsigGateKey(name, mode)
+			if gotFG[k]["value"] != false {
+				t.Fatalf("%s: gate %s not turned off: %v", mode, name, gotFG[k])
+			}
+		}
+		if gotFG["unrelated_gate"]["value"] != true {
+			t.Fatalf("%s: unrelated gate touched", mode)
+		}
+		gotDC := dynamicConfigs(t, cfg)
+		rk := statsigGateKey("run_inference_websocket_client", mode)
+		val, _ := gotDC[rk]["value"].(map[string]any)
+		if val["enabled"] != false || val["maxConnections"] != float64(2) {
+			t.Fatalf("%s: run_inference_websocket_client unexpected value: %v", mode, val)
+		}
+		unrel, _ := gotDC["unrelated_config"]["value"].(map[string]any)
+		if unrel["enabled"] != true {
+			t.Fatalf("%s: unrelated dynamic config touched", mode)
+		}
+	}
+}
+
+func TestBootstrapStatsigKeepAndForceLocalLoopStillDisableProxyBypass(t *testing.T) {
+	nalKey := statsigGateKey("nal_websocket_client", "djb2")
+	runInfKey := statsigGateKey("run_inference_websocket_client", "djb2")
+	served := `{"hash_used":"djb2","feature_gates":{"1967931573":{"value":true},"` + nalKey + `":{"value":true}},"dynamic_configs":{"` + runInfKey + `":{"value":{"enabled":true}}}}`
+
+	t.Run("keep local loop", func(t *testing.T) {
+		t.Setenv("CURSOR_INNER_KEEP_LOCAL_LOOP", "1")
+		out, changed, err := rewriteBootstrapBody(bootstrapProto(served), "application/proto")
+		if err != nil || len(changed) != 2 {
+			t.Fatalf("changed=%v err=%v", changed, err)
+		}
+		cfg, _ := configOf(t, out)
+		fg := gates(t, cfg)
+		if fg["1967931573"]["value"] != true {
+			t.Fatalf("local loop should stay true: %v", fg["1967931573"])
+		}
+		if fg[nalKey]["value"] != false {
+			t.Fatalf("nal_websocket_client must still be false: %v", fg[nalKey])
+		}
+		dc := dynamicConfigs(t, cfg)
+		if dc[runInfKey]["value"].(map[string]any)["enabled"] != false {
+			t.Fatalf("run_inference_websocket_client must still be disabled: %v", dc[runInfKey])
+		}
+	})
+
+	t.Run("force local loop", func(t *testing.T) {
+		t.Setenv("CURSOR_INNER_FORCE_LOCAL_LOOP", "1")
+		servedOff := strings.Replace(served, `"1967931573":{"value":true}`, `"1967931573":{"value":false}`, 1)
+		out, _, err := rewriteBootstrapBody(bootstrapProto(servedOff), "application/proto")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, _ := configOf(t, out)
+		fg := gates(t, cfg)
+		if fg["1967931573"]["value"] != true {
+			t.Fatalf("force local loop must turn agent_host_local_loop on: %v", fg["1967931573"])
+		}
+		if fg[nalKey]["value"] != false {
+			t.Fatalf("force local loop must NOT turn nal_websocket_client on: %v", fg[nalKey])
+		}
+	})
+}

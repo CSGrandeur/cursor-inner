@@ -89,7 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/instal
 irm https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/install.ps1 | iex
 ```
 
-脚本按系统和架构下载对应版本，校验 `SHA256SUMS.txt` 后装到当前用户目录，不需要管理员权限。指定版本可设 `CURSOR_INNER_VERSION=v0.7.5`。
+脚本按系统和架构下载对应版本，校验 `SHA256SUMS.txt` 后装到当前用户目录，不需要管理员权限。指定版本可设 `CURSOR_INNER_VERSION=v0.7.6`。
 
 <details>
 <summary>安装位置</summary>
@@ -280,7 +280,7 @@ sudo trust anchor --remove ~/.config/cursor-inner/ca/ca.crt
 go test ./...
 ./build.sh windows
 ./build.sh darwin arm64
-VERSION=v0.7.5 ./build.sh linux
+VERSION=v0.7.6 ./build.sh linux
 ```
 
 ## 致谢

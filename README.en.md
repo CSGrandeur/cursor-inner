@@ -89,7 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/instal
 irm https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/install.ps1 | iex
 ```
 
-The installer picks the right binary for your OS and CPU, verifies `SHA256SUMS.txt`, and installs into your user directory without admin rights. Pin a version with `CURSOR_INNER_VERSION=v0.7.5`.
+The installer picks the right binary for your OS and CPU, verifies `SHA256SUMS.txt`, and installs into your user directory without admin rights. Pin a version with `CURSOR_INNER_VERSION=v0.7.6`.
 
 <details>
 <summary>Install paths</summary>
@@ -280,7 +280,7 @@ Requires Go 1.26+:
 go test ./...
 ./build.sh windows
 ./build.sh darwin arm64
-VERSION=v0.7.5 ./build.sh linux
+VERSION=v0.7.6 ./build.sh linux
 ```
 
 ## Acknowledgements

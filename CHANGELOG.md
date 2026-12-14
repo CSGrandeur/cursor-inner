@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-14
+
+### Fixed
+
+- Kept Cursor 3.34+ agent sessions routed through the configured proxy instead of bypassing it directly and hitting region-restriction errors (`This model provider is not supported in your region`).
+- Covered Cursor's standalone background agent host under Windows Strict mode, leak checks, and clean takeover shutdown without affecting WSL sessions.
+- Prevented trailing checkpoint acknowledgements right after a custom-model turn completes from being forwarded to Cursor's official servers.
+
 ## [0.7.5] - 2026-12-08
 
 ### Changed
@@ -748,7 +756,8 @@ First public release.
 - On Windows, launching from Explorer, the Start menu or at login opens a classic console window so the taskbar shows the cursor-inner icon.
 - One-line installers: `install.sh` for macOS and Linux, `install.ps1` for Windows, both verifying SHA-256 checksums.
 
-[Unreleased]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.5...HEAD
+[Unreleased]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.6...HEAD
+[0.7.6]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.5...v0.7.6
 [0.7.5]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.3...v0.7.4
 [0.7.3]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.2...v0.7.3

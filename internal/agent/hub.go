@@ -94,6 +94,13 @@ func (h *Hub) Client(requestID string, msg *cursorpb.AgentClientMessage) (Route,
 }
 
 func (h *Hub) applyLocked(requestID string, msg *cursorpb.AgentClientMessage) (Route, *Session, bool) {
+	// RunSSE 结束调用 hub.Done 后，客户端仍会把最后几批 kvClientMessage（如 setBlobResult）
+	// 经 BidiAppend 送来；此时无活动槽位但属于本机已结束回合，直接本地确认，不建空槽也不漏给官方。
+	if msg.GetKvClientMessage() != nil && h.slots[requestID] == nil {
+		if h.finished[requestID] != nil || (h.history != nil && h.history.LoadRun(requestID) != "") {
+			return Route{RequestID: requestID, Local: true}, nil, false
+		}
+	}
 	s := h.slotLocked(requestID)
 	route := Route{RequestID: requestID}
 	start := false
@@ -244,6 +251,8 @@ func (h *Hub) applyLocked(requestID string, msg *cursorpb.AgentClientMessage) (R
 	case *cursorpb.AgentClientMessage_KvClientMessage:
 		if s.session != nil {
 			s.session.deliverKV(m.KvClientMessage)
+		} else if !s.decided && (h.finished[requestID] != nil || (h.history != nil && h.history.LoadRun(requestID) != "")) {
+			route.Local = true
 		}
 	}
 	route.Local = route.Local || s.session != nil || delivered
