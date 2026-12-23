@@ -2,14 +2,17 @@
 
 package antigravitylaunch
 
-// Running 报告是否有 Antigravity 在运行（不限是否被接管）。
+// Running 报告是否有 Antigravity 主进程或其 Windows 原生 language_server.exe 在运行（不限是否被接管）。
 func Running() bool {
-	procs, err := listAnti()
-	return err == nil && len(procs) > 0
+	if procs, err := listAnti(); err == nil && len(procs) > 0 {
+		return true
+	}
+	lsProcs, err := listAntiLS(nil)
+	return err == nil && len(lsProcs) > 0
 }
 
-// StopAll 结束全部 Antigravity 主进程（账号切换用）。只逐个结束 Antigravity.exe，
-// 严禁 KillTree：WSL 模式下会误杀 wsl.exe 并拖挂 WSLService。没在运行返回 nil。
+// StopAll 结束全部 Antigravity 主进程及其 Windows 原生 language_server.exe（账号切换用）。
+// 只按 PID 精确结束，严禁 KillTree：WSL 模式下会误杀 wsl.exe 并拖挂 WSLService。没在运行返回 nil。
 func StopAll() error {
 	applyMu.Lock()
 	defer applyMu.Unlock()
@@ -17,7 +20,8 @@ func StopAll() error {
 	if err != nil {
 		return err
 	}
-	if len(procs) == 0 {
+	lsProcs, lsErr := listAntiLS(nil)
+	if len(procs) == 0 && (lsErr != nil || len(lsProcs) == 0) {
 		return nil
 	}
 	return stopAll()

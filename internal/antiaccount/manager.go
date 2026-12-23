@@ -399,6 +399,9 @@ func (m *Manager) ImportCurrent(ctx context.Context) (View, error) {
 		email, name, token, ok, err = m.defaultReadCurrent()
 	}
 	if err != nil {
+		if errors.Is(err, errUnifiedSessionImport) {
+			return View{}, err
+		}
 		slog.Warn("读反重力状态库失败，改试凭据库或回退文件", "error", err.Error(), logx.FileOnly)
 	}
 	if !ok || token.RefreshToken == "" {
@@ -428,6 +431,11 @@ func (m *Manager) ImportCurrent(ctx context.Context) (View, error) {
 	return v, nil
 }
 
+var errUnifiedSessionImport = i18n.E(
+	"反重力当前处于新版统一登录会话，无法直接导入旧格式凭据。请点击“添加”授权该账号后再切换。",
+	"Antigravity is currently using a Unified sign-in session. Click Add to authorize this account before switching.",
+)
+
 func (m *Manager) defaultReadCurrent() (email, name string, token Token, ok bool, err error) {
 	exePath := m.snapshotExePath()
 	for _, dbPath := range hostCandidateStateDBPaths(exePath) {
@@ -440,8 +448,24 @@ func (m *Manager) defaultReadCurrent() (email, name string, token Token, ok bool
 		}
 	}
 	if _, wslGemini := activeWSLGeminiDir(); wslGemini != "" {
+		if hasUnifiedSessionFlag(wslGemini) {
+			if _, t, found := readUnifiedFallbackFileFromDir(wslGemini); found && t.RefreshToken != "" {
+				return "", "", Token{}, false, errUnifiedSessionImport
+			}
+		}
 		if e, t, found := readFallbackFileFromDir(wslGemini); found && t.RefreshToken != "" {
 			return e, "", t, true, err
+		}
+	}
+	localGem := geminiDir()
+	if hasUnifiedSessionFlag(localGem) {
+		if raw, rerr := keyringReadUnified(); rerr == nil {
+			if _, kToken, kOK := parseKeyringPayload(raw); kOK && kToken.RefreshToken != "" {
+				return "", "", Token{}, false, errUnifiedSessionImport
+			}
+		}
+		if _, t, found := readUnifiedFallbackFileFromDir(localGem); found && t.RefreshToken != "" {
+			return "", "", Token{}, false, errUnifiedSessionImport
 		}
 	}
 	if raw, rerr := keyringRead(); rerr == nil {
@@ -449,13 +473,14 @@ func (m *Manager) defaultReadCurrent() (email, name string, token Token, ok bool
 			return kEmail, "", kToken, true, err
 		}
 	}
-	if e, t, found := readFallbackFileFromDir(geminiDir()); found && t.RefreshToken != "" {
+	if e, t, found := readFallbackFileFromDir(localGem); found && t.RefreshToken != "" {
 		return e, "", t, true, err
 	}
 	return "", "", Token{}, false, err
 }
 
 // defaultLiveEmail 以零子进程方式探查 IDE / 凭据文件当前登录邮箱。
+// 当统一登录标记存在时优先读统一槽位，与 Antigravity 2.42+ slottedTokenStorage 保持一致。
 func (m *Manager) defaultLiveEmail() string {
 	exePath := m.snapshotExePath()
 	for _, dbPath := range hostCandidateStateDBPaths(exePath) {
@@ -465,7 +490,23 @@ func (m *Manager) defaultLiveEmail() string {
 		}
 	}
 	if _, wslGemini := activeWSLGeminiDir(); wslGemini != "" {
+		if hasUnifiedSessionFlag(wslGemini) {
+			if e, t, found := readUnifiedFallbackFileFromDir(wslGemini); found && t.RefreshToken != "" && strings.TrimSpace(e) != "" {
+				return e
+			}
+		}
 		if e, t, found := readFallbackFileFromDir(wslGemini); found && t.RefreshToken != "" && strings.TrimSpace(e) != "" {
+			return e
+		}
+	}
+	localGem := geminiDir()
+	if hasUnifiedSessionFlag(localGem) {
+		if raw, rerr := keyringReadUnifiedInProcess(); rerr == nil {
+			if e, t, found := parseKeyringPayload(raw); found && t.RefreshToken != "" && strings.TrimSpace(e) != "" {
+				return e
+			}
+		}
+		if e, t, found := readUnifiedFallbackFileFromDir(localGem); found && t.RefreshToken != "" && strings.TrimSpace(e) != "" {
 			return e
 		}
 	}
@@ -474,7 +515,7 @@ func (m *Manager) defaultLiveEmail() string {
 			return e
 		}
 	}
-	if e, t, found := readFallbackFileFromDir(geminiDir()); found && t.RefreshToken != "" && strings.TrimSpace(e) != "" {
+	if e, t, found := readFallbackFileFromDir(localGem); found && t.RefreshToken != "" && strings.TrimSpace(e) != "" {
 		return e
 	}
 	return ""
@@ -597,8 +638,8 @@ func sleepWithContext(ctx context.Context, d time.Duration) error {
 }
 
 // Switch 把 IDE 切到指定账号：刷新凭据 → 若正在运行则结束并等到进程退出 →
-// 写四处凭据（state.vscdb / 凭据库 / 本机与 WSL 回退文件）→ 按当前接管设置重新打开。
-func (m *Manager) Switch(ctx context.Context, id string) error {
+// 写四处凭据（state.vscdb / 凭据库 / 本机与 WSL 回退文件，并清理统一登录槽位）→ 按当前接管设置重新打开。
+func (m *Manager) Switch(ctx context.Context, id string) (retErr error) {
 	m.switchMu.Lock()
 	defer m.switchMu.Unlock()
 
@@ -606,6 +647,11 @@ func (m *Manager) Switch(ctx context.Context, id string) error {
 	if !ok {
 		return i18n.E("没有这个账号", "No such account")
 	}
+	defer func() {
+		if retErr != nil {
+			slog.Warn("切换反重力账号失败", "email", a.Email, "error", retErr.Error(), logx.FileOnly)
+		}
+	}()
 	token, err := m.ensureFresh(ctx, m.client(), a.Token, time.Now())
 	if err != nil {
 		if strings.Contains(err.Error(), "invalid_grant") {
@@ -695,7 +741,7 @@ func applyCredentials(a Account, exePath string) error {
 			return i18n.Wrap("准备 WSL 反重力凭据目录失败，已中止切换：", "Preparing the WSL Antigravity credential directory failed; switch aborted: ", err)
 		}
 	}
-	return applyResolvedCredentials(
+	return applyResolvedCredentialsWithUnified(
 		a,
 		hostCandidateStateDBPaths(exePath),
 		candidateAppStoragePaths(exePath),
@@ -704,7 +750,18 @@ func applyCredentials(a Account, exePath string) error {
 		keyringReadInProcess,
 		keyringWrite,
 		keyringWriteRaw,
+		unifiedKeyringOps{
+			read:     keyringReadUnified,
+			writeRaw: keyringWriteUnifiedRaw,
+			delete:   keyringDeleteUnified,
+		},
 	)
+}
+
+type unifiedKeyringOps struct {
+	read     func() ([]byte, error)
+	writeRaw func([]byte) error
+	delete   func() error
 }
 
 type fileBackup struct {
@@ -752,9 +809,62 @@ func applyResolvedCredentials(
 	writeKeyring func(Account) error,
 	writeKeyringRaw func([]byte) error,
 ) error {
+	return applyResolvedCredentialsWithUnified(
+		a,
+		dbPaths,
+		appStoragePaths,
+		localGemDir,
+		wslGemDir,
+		readKeyring,
+		writeKeyring,
+		writeKeyringRaw,
+		unifiedKeyringOps{},
+	)
+}
+
+func snapshotPaths(paths []string) []fileBackup {
+	var out []fileBackup
+	for _, p := range paths {
+		if b := snapshotFile(p); b.exists {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func removeUnifiedDirFiles(dir string) error {
+	if strings.TrimSpace(dir) == "" {
+		return nil
+	}
+	for _, p := range unifiedFlagPaths(dir) {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	for _, p := range unifiedTokenFilePaths(dir) {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+func applyResolvedCredentialsWithUnified(
+	a Account,
+	dbPaths []string,
+	appStoragePaths []string,
+	localGemDir string,
+	wslGemDir string,
+	readKeyring func() ([]byte, error),
+	writeKeyring func(Account) error,
+	writeKeyringRaw func([]byte) error,
+	unifiedKR unifiedKeyringOps,
+) error {
 	var (
-		prevKeyring []byte
-		hadKeyring  bool
+		prevKeyring        []byte
+		hadKeyring         bool
+		prevUnifiedKeyring []byte
+		hadUnifiedKeyring  bool
 	)
 	if readKeyring != nil {
 		if raw, err := readKeyring(); err == nil && len(raw) > 0 {
@@ -762,14 +872,23 @@ func applyResolvedCredentials(
 			hadKeyring = true
 		}
 	}
+	if unifiedKR.read != nil {
+		if raw, err := unifiedKR.read(); err == nil && len(raw) > 0 {
+			prevUnifiedKeyring = raw
+			hadUnifiedKeyring = true
+		}
+	}
 	var localBackup, localHubBackup, wslBackup, wslHubBackup fileBackup
+	var localUnifiedBackups, wslUnifiedBackups []fileBackup
 	if strings.TrimSpace(localGemDir) != "" {
 		localBackup = snapshotFile(filepath.Join(localGemDir, "jetski-standalone-oauth-token"))
 		localHubBackup = snapshotFile(hubFallbackPath(localGemDir))
+		localUnifiedBackups = append(snapshotPaths(unifiedFlagPaths(localGemDir)), snapshotPaths(unifiedTokenFilePaths(localGemDir))...)
 	}
 	if strings.TrimSpace(wslGemDir) != "" {
 		wslBackup = snapshotFile(filepath.Join(wslGemDir, "jetski-standalone-oauth-token"))
 		wslHubBackup = snapshotFile(hubFallbackPath(wslGemDir))
+		wslUnifiedBackups = append(snapshotPaths(unifiedFlagPaths(wslGemDir)), snapshotPaths(unifiedTokenFilePaths(wslGemDir))...)
 	}
 	var appBackups []fileBackup
 	var sqliteBackups []string
@@ -779,10 +898,15 @@ func applyResolvedCredentials(
 		}
 	}
 
-	var keyringWritten, localWritten, wslWritten, appWritten bool
+	var keyringWritten, unifiedKeyringCleared, localWritten, localUnifiedCleared, wslWritten, wslUnifiedCleared, appWritten bool
 	rollback := func() {
 		if appWritten {
 			for _, b := range appBackups {
+				restoreFile(b)
+			}
+		}
+		if wslUnifiedCleared {
+			for _, b := range wslUnifiedBackups {
 				restoreFile(b)
 			}
 		}
@@ -790,9 +914,17 @@ func applyResolvedCredentials(
 			restoreFile(wslBackup)
 			restoreFile(wslHubBackup)
 		}
+		if localUnifiedCleared {
+			for _, b := range localUnifiedBackups {
+				restoreFile(b)
+			}
+		}
 		if localWritten {
 			restoreFile(localBackup)
 			restoreFile(localHubBackup)
+		}
+		if unifiedKeyringCleared && hadUnifiedKeyring && unifiedKR.writeRaw != nil {
+			_ = unifiedKR.writeRaw(prevUnifiedKeyring)
 		}
 		if keyringWritten && hadKeyring && writeKeyringRaw != nil {
 			_ = writeKeyringRaw(prevKeyring)
@@ -823,6 +955,11 @@ func applyResolvedCredentials(
 	if writeKeyring != nil {
 		keyringErr = writeKeyring(a)
 		if keyringErr != nil {
+			// 若系统凭据库原本已有活动凭据（传统或统一槽位），静默放行会令旧号继续生效或清空系统凭据，必须中止并回滚。
+			if hadKeyring || hadUnifiedKeyring {
+				rollback()
+				return keyringErr
+			}
 			slog.Warn("写系统凭据库失败，尝试继续写文件凭据", "error", keyringErr.Error(), logx.FileOnly)
 		} else {
 			keyringOK = true
@@ -830,24 +967,52 @@ func applyResolvedCredentials(
 		}
 	}
 
+	// 与 Antigravity 2.42+ slottedTokenStorage.SaveToken 对齐：写入传统槽位后清理统一登录槽位及其标记文件，
+	// 避免重启后 slottedTokenStorage.active() 命中统一标记继续加载旧账号。
+	if unifiedKR.delete != nil {
+		if err := unifiedKR.delete(); err != nil {
+			if hadUnifiedKeyring {
+				rollback()
+				return err
+			}
+			slog.Warn("清理统一登录系统凭据失败，继续切号", "error", err.Error(), logx.FileOnly)
+		} else if hadUnifiedKeyring {
+			unifiedKeyringCleared = true
+		}
+	}
+
 	var fileErr error
 	if strings.TrimSpace(localGemDir) != "" {
+		localWritten = true
 		fileErr = writeFallbackFileToDir(localGemDir, a)
 		if fileErr != nil {
 			slog.Warn("写本机文件凭据回退失败", "error", fileErr.Error(), logx.FileOnly)
 		} else {
 			fileOK = true
-			localWritten = true
+		}
+		if len(localUnifiedBackups) > 0 {
+			localUnifiedCleared = true
+		}
+		if uerr := removeUnifiedDirFiles(localGemDir); uerr != nil {
+			rollback()
+			return i18n.Wrap("清理反重力统一登录会话标记失败（已回滚凭据）：", "Clearing the Antigravity unified session flag failed (credentials restored): ", uerr)
 		}
 	}
 
 	if strings.TrimSpace(wslGemDir) != "" {
+		wslWritten = true
 		if wslErr := writeFallbackFileToDir(wslGemDir, a); wslErr != nil {
 			rollback()
 			return i18n.Wrap("写入 WSL 反重力凭据失败（已回滚本机凭据）：", "Writing Antigravity credentials into WSL failed (local credentials restored): ", wslErr)
 		}
 		wslOK = true
-		wslWritten = true
+		if len(wslUnifiedBackups) > 0 {
+			wslUnifiedCleared = true
+		}
+		if uerr := removeUnifiedDirFiles(wslGemDir); uerr != nil {
+			rollback()
+			return i18n.Wrap("清理 WSL 反重力统一登录会话标记失败（已回滚本机凭据）：", "Clearing the WSL Antigravity unified session flag failed (local credentials restored): ", uerr)
+		}
 	}
 
 	for _, p := range appStoragePaths {

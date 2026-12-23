@@ -36,7 +36,7 @@
 
 填一个出站代理（`socks5` 或 `http`，带认证也行），就能单独接管 **Codex**、**反重力（Antigravity）**、**Cursor**、**Grok** 和 **Gemini**，不改系统代理和 `hosts`。
 
-- **默认只代理官方域名** — OpenAI、Google / Antigravity / Gemini、Cursor、x.ai 等官方地址走代理，局域网和日常网页直连；随时可以切到“全局”，或按需开启仅官方 TUN / 严格模式。
+- **默认只代理官方域名** — OpenAI、Google / Antigravity / Gemini、Cursor、x.ai 等官方地址走代理，局域网、国内公网 IP 和日常网页直连；随时可以切到“全局”，或按需开启仅官方 TUN / 严格模式。
 - **覆盖 WSL** — 接管反重力时，WSL 里的语言服务和远程下载一起走代理，不用动系统或 WSL 配置。
 
 ### 2. Cursor 与反重力多账号切换
@@ -89,7 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/instal
 irm https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/install.ps1 | iex
 ```
 
-脚本按系统和架构下载对应版本，校验 `SHA256SUMS.txt` 后装到当前用户目录，不需要管理员权限。指定版本可设 `CURSOR_INNER_VERSION=v0.7.6`。
+脚本按系统和架构下载对应版本，校验 `SHA256SUMS.txt` 后装到当前用户目录，不需要管理员权限。指定版本可设 `CURSOR_INNER_VERSION=v0.7.7`。
 
 <details>
 <summary>安装位置</summary>
@@ -177,7 +177,7 @@ xattr -d com.apple.quarantine cursor-inner
 </p>
 
 - **Cursor** — 读取代理设置的流量先到本机 `127.0.0.1`：自定义模型由本机直接请求你的接口，官方模型原样转发，其它主机按隧道透传、不解密。
-- **Codex / 反重力（含 WSL）/ Grok / Gemini** — 通过进程级代理参数或本机回环桥转发到你的出站代理，无需系统 TUN；“仅官方”模式下非官方主机直接直连。
+- **Codex / 反重力（含 WSL）/ Grok / Gemini** — 通过进程级代理参数或本机回环桥转发到你的出站代理，无需系统 TUN；“仅官方”模式下非官方主机与国内公网 IP 直接直连。
 - **Gemini 桌面端** — 新版客户端在命令行拒绝 `--proxy-server`，接管会改用进程代理环境并禁用 QUIC，窗口内网页走系统代理或仅官方 TUN。
 
 ## 已知限制
@@ -280,7 +280,7 @@ sudo trust anchor --remove ~/.config/cursor-inner/ca/ca.crt
 go test ./...
 ./build.sh windows
 ./build.sh darwin arm64
-VERSION=v0.7.6 ./build.sh linux
+VERSION=v0.7.7 ./build.sh linux
 ```
 
 ## 致谢

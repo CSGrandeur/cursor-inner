@@ -1,7 +1,7 @@
 // Package official 是官方端点清单，以及“代理范围：仅官方”时按目标决定走代理还是直连的规则。
 //
-// 先有名字，再对名单。名单里的域名、TUN 的 fake-ip 段、没有域名的公网 IP 走代理；
-// 回环、LAN/WSL 私网，以及名单以外的域名直连。协议本身不决定走法。
+// 先有名字，再对名单。名单里的域名、TUN 的 fake-ip 段、没有域名的境外/未知公网 IP 走代理；
+// 回环、LAN/WSL 私网、名单以外的域名，以及国内公网 IP（首包无官方 SNI/Host 时）直连。协议本身不决定走法。
 package official
 
 import (
@@ -279,7 +279,12 @@ func ForHost(host string) Route {
 				return Direct
 			}
 		}
-		// 公网 IP 没有域名，对不上名单。官方客户端有时直接连 IP，所以走代理。
+		if IsChinaIP(ip) {
+			// 明确的中国大陆公网 IP 先走首包嗅探：首包带官方 SNI/Host 仍走代理，
+			// 无 SNI、Host 仍为该 IP 或非官方域名则直连。
+			return Inspect
+		}
+		// 境外或未知公网 IP 没有域名，对不上名单。官方客户端有时直接连 IP，所以走代理。
 		return Proxy
 	}
 	// 与 MustProxy 同一套判断：后缀名单、精确主机名单、DoH，所有路径只认这一处。

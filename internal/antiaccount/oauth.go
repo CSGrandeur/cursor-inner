@@ -22,7 +22,7 @@ const (
 
 var googleTokenURL = "https://oauth2.googleapis.com/token"
 
-// googleScopes 与反重力 IDE 登录时申请的一致。
+// googleScopes 与反重力个人账号登录时申请的一致（含 aicode 作用域，避免客户端因缺 scope 自动登出）。
 var googleScopes = strings.Join([]string{
 	"openid",
 	"https://www.googleapis.com/auth/cloud-platform",
@@ -30,6 +30,7 @@ var googleScopes = strings.Join([]string{
 	"https://www.googleapis.com/auth/userinfo.profile",
 	"https://www.googleapis.com/auth/cclog",
 	"https://www.googleapis.com/auth/experimentsandconfigs",
+	"https://www.googleapis.com/auth/aicode",
 }, " ")
 
 // authURL 生成授权链接。redirectURI 是本机回环回调。

@@ -4,6 +4,38 @@ cursor-inner 的发布版本包含以下第三方软件。各自的许可证原�
 
 Release builds of cursor-inner include the third-party software listed below. Their license texts follow.
 
+## gaoyifan/china-operator-ip
+
+`internal/official/china_ip_data.go` 的中国大陆公网 IPv4/IPv6 网段数据取自 gaoyifan/china-operator-ip（合并相邻区间并剔除保留段、fake-ip 与官方网段）。
+
+The China mainland public IPv4/IPv6 CIDR data in `internal/official/china_ip_data.go` is derived from gaoyifan/china-operator-ip (merged into contiguous ranges with reserved, fake-ip, and official ranges excluded).
+
+Source: https://github.com/gaoyifan/china-operator-ip
+
+```text
+MIT License
+
+Copyright (c) 2017 Yifan Gao
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## qwen-code
 
 cursor-inner 的 Qwen 家族适配（Qwen3-Coder 的 <function=...> / <invoke> 工具调用解析、XML 实体解码、代码围栏内示例的跳过、提示词与分模型 token 上限、enable_thinking 行为）参考了 qwen-code 的设计。仅借鉴设计，未直接拷贝其源码。qwen-code 以 Apache License 2.0 发布。

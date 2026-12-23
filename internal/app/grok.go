@@ -148,7 +148,7 @@ func (a *App) dropMark(name string) {
 	_ = os.Remove(filepath.Join(a.store.Dir(), name))
 }
 
-// OpenGrok 冷启动 Grok Bot。接管开着却给不出可靠代理时报错，不以直连方式启动。
+// OpenGrok 启动或唤醒 Grok Bot。接管开着却给不出可靠代理时报错，不以直连方式启动。
 func (a *App) OpenGrok() error {
 	cfg := a.store.Get()
 	if !cfg.TakeoverGrok {

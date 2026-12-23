@@ -17,8 +17,8 @@ import (
 )
 
 // Scoped 返回 Cursor 和 Grok Bot 流量用的拨号。代理范围是全局时与 FromProxy 相同；
-// “仅官方”时按名字分流：名单里的域名、fake-ip 段、没有域名的公网 IP 走代理，回环和私网直连。
-// 其它域名先看 TLS SNI / HTTP Host；首包里没有主机名就用拨号目标上的名字。
+// “仅官方”时按名字分流：名单里的域名、fake-ip 段、没有域名的境外/未知公网 IP 走代理，回环和私网直连。
+// 其它域名与国内公网 IP 先看 TLS SNI / HTTP Host；首包里没有官方主机名就直连。
 // 自定义模型和 cursor-inner 自己的联网不用它，各看模型自己的“走代理”。
 func Scoped(p config.Proxy) (Func, error) {
 	via, err := FromProxy(p)
@@ -164,7 +164,7 @@ func newInspectConn(ctx context.Context, network, addr string, via, direct Func)
 	return c
 }
 
-// dialRoute 用拨号目标上的名字决定。名单以外的域名直连；没有域名的公网 IP 走代理。
+// dialRoute 用拨号目标上的名字决定。名单以外的域名与国内公网 IP 直连；没有域名的境外/未知公网 IP 走代理。
 func (c *inspectConn) dialRoute() (official.Route, string) {
 	host, _, err := net.SplitHostPort(c.addr)
 	if err != nil {
@@ -186,7 +186,13 @@ func (c *inspectConn) decide(route official.Route, name, why string) {
 	}
 	if route == official.ByDial {
 		route, name = c.dialRoute()
-		why = "dial name"
+		if route == official.Direct && official.IsChinaIPString(name) {
+			why = "china_ip"
+		} else {
+			why = "dial name"
+		}
+	} else if route == official.Direct && why == "first bytes" && official.IsChinaIPString(name) {
+		why = "china_ip"
 	}
 	c.decided = true
 	c.timer.Stop()

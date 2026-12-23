@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"cursor-inner/internal/grokbot"
@@ -13,7 +14,10 @@ import (
 	"cursor-inner/internal/winproc"
 )
 
-const exeName = "Antigravity.exe"
+const (
+	exeName   = "Antigravity.exe"
+	lsExeName = "language_server.exe"
+)
 
 type process struct {
 	ExecutablePath string
@@ -21,8 +25,10 @@ type process struct {
 }
 
 var (
-	applyMu   sync.Mutex
-	lastState struct {
+	applyMu    sync.Mutex
+	antiDirsMu sync.Mutex
+	recentDirs []string
+	lastState  struct {
 		set         bool
 		running     bool
 		wantProxy   bool
@@ -31,9 +37,10 @@ var (
 )
 
 var (
-	listAnti  = running
-	stopAnti  = stop
-	startAnti = start
+	listAnti   = running
+	listAntiLS = runningLanguageServers
+	stopAnti   = stop
+	startAnti  = start
 )
 
 func logCheckState(running, wantProxy, needRestart bool) {
@@ -110,7 +117,8 @@ func stopAll() error {
 		return nil
 	}
 	left, lerr := listAnti()
-	if lerr == nil && len(left) == 0 {
+	leftLS, lsErr := listAntiLS(nil)
+	if lerr == nil && len(left) == 0 && lsErr == nil && len(leftLS) == 0 {
 		slog.Warn("结束 Antigravity 时报错，但进程已全部退出，继续重新打开：" + err.Error())
 		return nil
 	}
@@ -126,6 +134,28 @@ func cmds(procs []process) []string {
 	return out
 }
 
+func rememberAntiDirs(procs []process) []string {
+	antiDirsMu.Lock()
+	defer antiDirsMu.Unlock()
+	for _, p := range procs {
+		if strings.TrimSpace(p.ExecutablePath) == "" {
+			continue
+		}
+		dir := filepath.Clean(filepath.Dir(p.ExecutablePath))
+		found := false
+		for _, prev := range recentDirs {
+			if strings.EqualFold(prev, dir) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			recentDirs = append(recentDirs, dir)
+		}
+	}
+	return append([]string(nil), recentDirs...)
+}
+
 func running() ([]process, error) {
 	procs, err := winproc.List(exeName)
 	if err != nil {
@@ -138,7 +168,46 @@ func running() ([]process, error) {
 		}
 		out = append(out, process{ExecutablePath: p.Exe, CommandLine: p.CommandLine})
 	}
+	if len(out) > 0 {
+		rememberAntiDirs(out)
+	}
 	return out, nil
+}
+
+func runningLanguageServers(antiDirs []string) ([]winproc.Proc, error) {
+	procs, err := winproc.List(lsExeName)
+	if err != nil {
+		return nil, err
+	}
+	dirs := append([]string(nil), antiDirs...)
+	dirs = append(dirs, rememberAntiDirs(nil)...)
+	var out []winproc.Proc
+	for _, p := range procs {
+		if isAntigravityLanguageServer(p.Exe, dirs) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// isAntigravityLanguageServer 严格判定一个 language_server.exe 是否属于 Antigravity 安装目录，
+// 避免误伤其它 IDE 的同名语言服务进程。
+func isAntigravityLanguageServer(exe string, antiDirs []string) bool {
+	norm := strings.ToLower(strings.ReplaceAll(filepath.Clean(strings.TrimSpace(exe)), "/", `\`))
+	if norm == "" || !strings.HasSuffix(norm, `\`+lsExeName) {
+		return false
+	}
+	for _, dir := range antiDirs {
+		d := strings.ToLower(strings.ReplaceAll(filepath.Clean(strings.TrimSpace(dir)), "/", `\`))
+		if d == "" {
+			continue
+		}
+		if norm == d+`\resources\bin\`+lsExeName || strings.HasPrefix(norm, d+`\resources\`) {
+			return true
+		}
+	}
+	return strings.HasSuffix(norm, `\antigravity\resources\bin\`+lsExeName) ||
+		strings.HasSuffix(norm, `\antigravity ide\resources\bin\`+lsExeName)
 }
 
 func stop() error {
@@ -146,11 +215,35 @@ func stop() error {
 	if err != nil {
 		return err
 	}
-	// 只逐个结束 Antigravity.exe，严禁 KillTree（WSL 模式下会误杀 wsl.exe 并拖挂 WSLService）。
+	var antiDirs []string
+	seenDir := make(map[string]bool)
+	for _, p := range procs {
+		if p.Exe == "" {
+			continue
+		}
+		dir := filepath.Dir(p.Exe)
+		key := strings.ToLower(dir)
+		if !seenDir[key] {
+			seenDir[key] = true
+			antiDirs = append(antiDirs, dir)
+		}
+	}
+	lsProcs, lsErr := listAntiLS(antiDirs)
+	// 只逐个结束 Antigravity.exe 与其 Windows 原生 language_server.exe，
+	// 严禁 KillTree：WSL 模式下会误杀 wsl.exe 并拖挂 WSLService。
+	// Windows 原生模式下 Antigravity 不带 --exit_on_stdin_close，TerminateProcess 后
+	// language_server.exe 会滞留后台并可能回写旧账号凭据，因此按路径精确结束。
 	var firstErr error
 	for _, p := range procs {
 		if err := winproc.Kill(p.PID); err != nil && firstErr == nil {
 			firstErr = err
+		}
+	}
+	if lsErr == nil {
+		for _, p := range lsProcs {
+			if err := winproc.Kill(p.PID); err != nil && firstErr == nil {
+				firstErr = err
+			}
 		}
 	}
 	return firstErr

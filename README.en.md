@@ -36,7 +36,7 @@ A small local tool for three things that come up every day with AI desktop apps:
 
 Point it at one outbound proxy (`socks5` or `http`, with or without auth) to route **Codex**, **Antigravity**, **Cursor**, **Grok**, and **Gemini** individually—without editing system proxy settings or `hosts`.
 
-- **Official-only by default** — Only official endpoints (OpenAI, Google / Antigravity / Gemini, Cursor, x.ai) go through your proxy while LAN and regular browsing stay direct. Switch to **Global** or turn on official-only TUN / Strict mode whenever needed.
+- **Official-only by default** — Only official endpoints (OpenAI, Google / Antigravity / Gemini, Cursor, x.ai) go through your proxy while LAN, mainland China public IPs, and regular browsing stay direct. Switch to **Global** or turn on official-only TUN / Strict mode whenever needed.
 - **Covers WSL** — Taking over Antigravity also routes its WSL language server and remote downloads through your proxy without touching system or WSL config files.
 
 ### 2. Cursor & Antigravity account switching
@@ -89,7 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/instal
 irm https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/install.ps1 | iex
 ```
 
-The installer picks the right binary for your OS and CPU, verifies `SHA256SUMS.txt`, and installs into your user directory without admin rights. Pin a version with `CURSOR_INNER_VERSION=v0.7.6`.
+The installer picks the right binary for your OS and CPU, verifies `SHA256SUMS.txt`, and installs into your user directory without admin rights. Pin a version with `CURSOR_INNER_VERSION=v0.7.7`.
 
 <details>
 <summary>Install paths</summary>
@@ -177,7 +177,7 @@ Append the hash to jump straight to a tab:
 </p>
 
 - **Cursor** — Proxy-aware traffic hits `127.0.0.1` first. Custom models call your configured API directly from this machine; official requests go to Cursor as-is; unrelated hosts tunnel without decryption.
-- **Codex / Antigravity (incl. WSL) / Grok / Gemini** — Routed through per-process proxy settings and local loopback bridges to your outbound proxy without a system TUN. Under **Official only**, non-official hosts connect directly.
+- **Codex / Antigravity (incl. WSL) / Grok / Gemini** — Routed through per-process proxy settings and local loopback bridges to your outbound proxy without a system TUN. Under **Official only**, non-official hosts and mainland China public IPs connect directly.
 - **Gemini Desktop** — Recent builds reject `--proxy-server` on the command line, so takeover sets per-process proxy environment variables and disables QUIC while its web view uses the system proxy or official-only TUN.
 
 ## Known limitations
@@ -280,7 +280,7 @@ Requires Go 1.26+:
 go test ./...
 ./build.sh windows
 ./build.sh darwin arm64
-VERSION=v0.7.6 ./build.sh linux
+VERSION=v0.7.7 ./build.sh linux
 ```
 
 ## Acknowledgements

@@ -107,9 +107,21 @@ func LatestActivityNano(exePath string) int64 {
 	}
 	for _, dir := range []string{geminiDir()} {
 		bump(filepath.Join(dir, "jetski-standalone-oauth-token"))
+		for _, p := range unifiedTokenFilePaths(dir) {
+			bump(p)
+		}
+		for _, p := range unifiedFlagPaths(dir) {
+			bump(p)
+		}
 	}
 	if _, wslGem := activeWSLGeminiDir(); wslGem != "" {
 		bump(filepath.Join(wslGem, "jetski-standalone-oauth-token"))
+		for _, p := range unifiedTokenFilePaths(wslGem) {
+			bump(p)
+		}
+		for _, p := range unifiedFlagPaths(wslGem) {
+			bump(p)
+		}
 	}
 	return best
 }
@@ -237,6 +249,54 @@ func hubFallbackPath(dir string) string {
 	return filepath.Join(dir, "antigravity", "antigravity-oauth-token")
 }
 
+// unifiedFlagPaths 返回 Antigravity 2.42+ slottedTokenStorage 用于判定统一登录槽位激活的标记文件路径：
+// - 凭据库模式：~/.gemini/antigravity-unified-session
+// - 文件模式（WSL/无凭据库）：~/.gemini/jetski-standalone-oauth-token-unified-session
+// - Hub 自定义路径兜底：~/.gemini/antigravity/antigravity-oauth-token-unified-session
+func unifiedFlagPaths(dir string) []string {
+	if strings.TrimSpace(dir) == "" {
+		return nil
+	}
+	return []string{
+		filepath.Join(dir, "antigravity-unified-session"),
+		filepath.Join(dir, "jetski-standalone-oauth-token-unified-session"),
+		filepath.Join(dir, "antigravity", "antigravity-oauth-token-unified-session"),
+	}
+}
+
+// unifiedTokenFilePaths 返回 Antigravity 2.42+ 统一登录槽位的文件凭据路径。
+func unifiedTokenFilePaths(dir string) []string {
+	if strings.TrimSpace(dir) == "" {
+		return nil
+	}
+	return []string{
+		filepath.Join(dir, "jetski-standalone-oauth-token-unified"),
+		filepath.Join(dir, "antigravity", "antigravity-oauth-token-unified"),
+	}
+}
+
+func hasUnifiedSessionFlag(dir string) bool {
+	for _, p := range unifiedFlagPaths(dir) {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func readUnifiedFallbackFileFromDir(dir string) (email string, t Token, ok bool) {
+	for _, p := range unifiedTokenFilePaths(dir) {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		if e, tok, valid := parseKeyringPayload(raw); valid && tok.RefreshToken != "" {
+			return e, tok, true
+		}
+	}
+	return "", Token{}, false
+}
+
 // writeFallbackFileToDir 把 OAuth 凭据写入指定 .gemini 目录的 jetski-standalone-oauth-token；
 // 若 Hub 桌面端数据目录（.gemini/antigravity）已存在，则一并同步写入 antigravity-oauth-token，
 // 避免 Windows 系统凭据库不可用时 Hub 回退到旧号凭据。
@@ -354,7 +414,6 @@ type keyringDoc struct {
 	Token        keyringTokenDoc `json:"token"`
 	AuthMethod   string          `json:"auth_method"`
 	IDTokenEmail string          `json:"id_token_email,omitempty"`
-	IDToken      string          `json:"id_token,omitempty"`
 	WriterID     string          `json:"writer_id,omitempty"`
 }
 
@@ -363,6 +422,7 @@ func buildKeyringDoc(a Account, writerID string) keyringDoc {
 	if expiry > 10_000_000_000 { // 毫秒容错
 		expiry /= 1000
 	}
+	// StoredToken 不包含 id_token 字段；省去约 1.2KB 的 JWT 可防止 Windows CredWrite 撞 2560B 上限。
 	return keyringDoc{
 		Token: keyringTokenDoc{
 			AccessToken:  a.Token.AccessToken,
@@ -373,7 +433,6 @@ func buildKeyringDoc(a Account, writerID string) keyringDoc {
 		},
 		AuthMethod:   "consumer",
 		IDTokenEmail: a.Email,
-		IDToken:      a.Token.IDToken,
 		WriterID:     writerID,
 	}
 }

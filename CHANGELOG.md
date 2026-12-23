@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-12-23
+
+### Changed
+
+- In **Official only** mode, connections to mainland China public IP addresses now go direct by default unless targeting an official service, avoiding unnecessary proxy traffic for domestic servers.
+
+### Fixed
+
+- Fixed Antigravity account switching on Antigravity 2.42+ when a newer unified sign-in session is active: switching now transitions cleanly to the selected account, reports the active account accurately, shuts down leftover native background processes before reopening, and requests the updated OAuth scope when adding new accounts.
+- Fixed **Open Grok** on Windows not bringing up a visible window when Grok was already running minimized or hidden in the background.
+
 ## [0.7.6] - 2026-12-14
 
 ### Fixed
@@ -756,7 +767,8 @@ First public release.
 - On Windows, launching from Explorer, the Start menu or at login opens a classic console window so the taskbar shows the cursor-inner icon.
 - One-line installers: `install.sh` for macOS and Linux, `install.ps1` for Windows, both verifying SHA-256 checksums.
 
-[Unreleased]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.6...HEAD
+[Unreleased]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.7...HEAD
+[0.7.7]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.6...v0.7.7
 [0.7.6]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.5...v0.7.6
 [0.7.5]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.4...v0.7.5
 [0.7.4]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.3...v0.7.4

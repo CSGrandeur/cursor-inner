@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"cursor-inner/internal/config"
+	"cursor-inner/internal/connlog"
 )
 
 // route 记下每次拨号走了哪条路，对端把收到的字节原样回显。
@@ -291,5 +292,70 @@ func TestScopedGlobalVersusOfficial(t *testing.T) {
 	// 代理关了：两种范围都直连，Scoped 不报错。
 	if _, err := Scoped(config.Proxy{Enabled: false, Address: addr, Scope: config.ScopeOfficial}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestSplitChinaIPRoutes 验证“仅官方”模式下国内公网 IP 默认直连、带官方 SNI/Host 仍走代理，
+// 境外/排除段公网 IP 与全局模式仍走代理（不妨碍显式代理）。
+func TestSplitChinaIPRoutes(t *testing.T) {
+	cases := []struct {
+		name    string
+		addr    string
+		first   []byte
+		want    string
+		wantWhy string
+	}{
+		{"cn_ip_tls_no_sni", "223.5.5.5:443", hello(t, ""), "direct", "china_ip"},
+		{"cn_ip_tls_third_party_sni", "223.5.5.5:443", hello(t, "example.cn"), "direct", "first bytes"},
+		{"cn_ip_tls_official_sni", "223.5.5.5:443", hello(t, "api.x.ai"), "proxy", "first bytes"},
+		{"cn_ip_tls_official_google_sni", "119.29.29.29:443", hello(t, "www.gstatic.com"), "proxy", "first bytes"},
+		{"cn_ip_http_raw_host", "223.5.5.5:80", []byte("GET / HTTP/1.1\r\nHost: 223.5.5.5\r\n\r\n"), "direct", "china_ip"},
+		{"cn_ip_http_official_host", "223.5.5.5:80", []byte("GET / HTTP/1.1\r\nHost: grok.com\r\n\r\n"), "proxy", "first bytes"},
+		{"cn_ip_ssh", "119.29.29.29:22", []byte("SSH-2.0-OpenSSH\r\n"), "direct", "china_ip"},
+		{"cn_ipv6_tls_no_sni", "[2400:3200::1]:443", hello(t, ""), "direct", "china_ip"},
+		{"overseas_ip_stays_proxy", "1.1.1.1:443", hello(t, ""), "proxy", "public_ip"},
+		{"google_bj_excluded_stays_proxy", "203.208.40.66:443", hello(t, ""), "proxy", "public_ip"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := &route{}
+			d := reservedFirst(split(r.dial("proxy"), r.dial("direct")), r.dial("direct"))
+			ctx, note := connlog.With(context.Background())
+			conn, err := d(ctx, "tcp", c.addr)
+			if err != nil {
+				t.Fatalf("dial %s: %v", c.addr, err)
+			}
+			if _, err := conn.Write(c.first); err != nil {
+				t.Fatalf("write: %v", err)
+			}
+			echo := make([]byte, len(c.first))
+			_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+			if _, err := io.ReadFull(conn, echo); err != nil {
+				t.Fatalf("read echo: %v", err)
+			}
+			conn.Close()
+			calls := r.got()
+			if len(calls) != 1 || calls[0] != c.want+" "+c.addr {
+				t.Fatalf("calls %v, want %s %s", calls, c.want, c.addr)
+			}
+			if gotWhy := note.Reason(); gotWhy != c.wantWhy {
+				t.Fatalf("reason = %q, want %q", gotWhy, c.wantWhy)
+			}
+		})
+	}
+
+	// 全局模式下国内公网 IP 仍走代理，不强行直连。
+	addr, seen := connectProxy(t)
+	global, err := Scoped(config.Proxy{Enabled: true, Address: addr, Scope: config.ScopeGlobal})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := global(context.Background(), "tcp", "223.5.5.5:443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	if got := seen(); len(got) != 1 || got[0] != "223.5.5.5:443" {
+		t.Fatalf("global scope must still proxy CN public IP, proxy saw %v", got)
 	}
 }
