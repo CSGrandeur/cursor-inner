@@ -166,6 +166,8 @@ func statusError(code int, body []byte, hdr http.Header) error {
 	}
 	kind := KindBadRequest
 	switch {
+	case code == 402:
+		kind = KindQuota
 	case code == 429:
 		kind = KindRateLimit
 	case code >= 500:
@@ -210,8 +212,12 @@ func streamAPIError(raw []byte) error {
 	} else if k, ok := classifyDashscopeText(u.Code + " " + u.Message); ok {
 		kind = k
 	}
-	if status == 429 {
-		kind = KindRateLimit
+	if status == 402 {
+		kind = KindQuota
+	} else if status == 429 {
+		if kind == KindOther {
+			kind = KindRateLimit
+		}
 	} else if status == 401 || status == 403 {
 		if kind == KindOther {
 			kind = KindAuth
@@ -258,6 +264,8 @@ func formatAPIError(api *APIError) string {
 	switch api.Kind {
 	case KindRateLimit:
 		base = "429 限流"
+	case KindQuota:
+		base = "额度已用完"
 	case KindServer:
 		if api.Status > 0 {
 			base = fmt.Sprintf("%d 服务端错误", api.Status)

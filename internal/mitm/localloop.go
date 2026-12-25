@@ -2,8 +2,6 @@ package mitm
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -130,20 +128,16 @@ func (s *Server) runInferenceSSE(w http.ResponseWriter, r *http.Request) {
 // writeConnectError 写一个 Connect 服务端流的结束帧，带 aiserver.v1.ErrorDetails，
 // 让 Cursor 显示标题和说明并停止等待（不重试）。
 func writeConnectError(w http.ResponseWriter, code, title, detail string) {
-	var custom []byte
-	custom = protox.AppendString(custom, 1, title)
-	custom = protox.AppendString(custom, 2, detail)
-	custom = protox.AppendVarint(custom, 4, 0) // is_retryable = false
-	details := protox.AppendBytes(nil, 2, custom)
-	end := map[string]any{"error": map[string]any{
-		"code":    code,
-		"message": detail,
-		"details": []map[string]string{{"type": "aiserver.v1.ErrorDetails", "value": base64.RawStdEncoding.EncodeToString(details)}},
-	}}
-	raw, _ := json.Marshal(end)
+	ed := protox.EncodeErrorDetails(protox.ErrorCard{
+		Title:               title,
+		Detail:              detail,
+		IsRetryable:         false,
+		ShowRequestID:       false,
+		ShouldShowImmediate: true,
+	})
 	w.Header().Set("Content-Type", "application/connect+proto")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(protox.Frame(0x02, raw))
+	_, _ = w.Write(protox.EndErrorDetails(code, detail, ed))
 }
 
 // nativeLoopEnabled：CURSOR_INNER_LOCAL_LOOP=off 时不原生回答，退回 54d0412 的“说明并结束”。

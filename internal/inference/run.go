@@ -27,8 +27,10 @@ const (
 
 // Runs 记着本机接下的 RunInference 会话（按 BidiAppend 的 request id）。
 type Runs struct {
-	Chat      ChatFunc
-	Heartbeat time.Duration // 默认 5s；客户端 30s 收不到帧就判定卡死
+	Chat        ChatFunc
+	Heartbeat   time.Duration // 默认 5s；客户端 30s 收不到帧就判定卡死
+	SettingsURL func() string
+	GroupLookup func(string) (config.Group, bool)
 
 	mu        sync.Mutex
 	runs      map[string]*Run
@@ -301,7 +303,7 @@ func (r *Runs) invoke(ctx context.Context, run *Run, inv *Invoke, send func([]by
 			return
 		}
 		key := r.convKey(run)
-		f := classify(err, modelName(run), r.bumpTransient(key, true))
+		f := classifyWithOpts(err, modelName(run), r.bumpTransient(key, true), r.errorCardOpts(run.Model))
 		if f.retryable {
 			slog.Warn("本地循环：模型调用临时失败，交给 Cursor 重试", "request", run.ID, "model", run.Model.DisplayName, "error", f.message)
 		} else {

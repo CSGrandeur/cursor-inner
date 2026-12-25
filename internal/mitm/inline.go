@@ -57,8 +57,10 @@ func (s *Server) inline(w http.ResponseWriter, r *http.Request) {
 	flush(w)
 	text, err := inlineText(r.Context(), model, d, plain, id)
 	if err != nil {
-		slog.Error("✗ "+name, "kind", kind, "reason", provider.Explain(err), "error", err)
-		_, _ = w.Write(protox.EndError(err.Error()))
+		reason := provider.Explain(err)
+		slog.Error("✗ "+name, "kind", kind, "reason", reason, "error", err)
+		s.setLastError(reason)
+		_, _ = w.Write(protox.EndErrorDetails("failed_precondition", reason, s.errorDetails(err, model)))
 		flush(w)
 		return
 	}

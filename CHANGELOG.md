@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.8] - 2026-12-25
+
+### Changed
+
+- Custom-model errors (quota exhaustion, API key rejection, rate limits, context overflow, and upstream failures) now appear in Cursor's native error card instead of plain text in the chat stream, showing localized quota reset times and quick action buttons to open Model Settings, switch provider plans, switch models, or retry.
+
+### Fixed
+
+- Quota-exhaustion errors from model providers (such as monthly token-plan limits) no longer trigger pointless repeated retries or show up as generic 429 rate-limit messages, and now fall back to configured backup models immediately.
+
 ## [0.7.7] - 2026-12-23
 
 ### Changed
@@ -767,7 +777,8 @@ First public release.
 - On Windows, launching from Explorer, the Start menu or at login opens a classic console window so the taskbar shows the cursor-inner icon.
 - One-line installers: `install.sh` for macOS and Linux, `install.ps1` for Windows, both verifying SHA-256 checksums.
 
-[Unreleased]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.7...HEAD
+[Unreleased]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.8...HEAD
+[0.7.8]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.7...v0.7.8
 [0.7.7]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.6...v0.7.7
 [0.7.6]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.5...v0.7.6
 [0.7.5]: https://github.com/CSGrandeur/cursor-inner/compare/v0.7.4...v0.7.5

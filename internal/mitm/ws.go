@@ -465,9 +465,15 @@ func (s *Server) serveLocalBeside(writeClient func([]byte) error, session *agent
 			err = session.Run(ctx, d, emit)
 		}
 		if err != nil && ctx.Err() == nil {
-			_ = emit(&cursorpb.AgentServerMessage{Message: &cursorpb.AgentServerMessage_InteractionUpdate{InteractionUpdate: &cursorpb.InteractionUpdate{
-				Message: &cursorpb.InteractionUpdate_TextDelta{TextDelta: &cursorpb.TextDeltaUpdate{Text: provider.Explain(err)}},
-			}}})
+			reason := provider.Explain(err)
+			if d == nil {
+				slog.Error("✗ "+display(session.Model), "reason", reason, "error", err)
+			}
+			s.setLastError(reason)
+			_ = writeClient(wsFrameBytes(0x2, protox.EncodeAgentRunEndError(
+				runID, requestID, protox.ConnectCodeFailedPrecondition,
+				reason, s.errorDetails(err, session.Model),
+			)))
 		}
 	}()
 	return cancel
@@ -698,9 +704,17 @@ func (s *Server) serveLocalAgent(client net.Conn, session *agent.Session, id, ru
 			err = session.Run(ctx, d, emit)
 		}
 		if err != nil && ctx.Err() == nil {
-			_ = emit(&cursorpb.AgentServerMessage{Message: &cursorpb.AgentServerMessage_InteractionUpdate{InteractionUpdate: &cursorpb.InteractionUpdate{
-				Message: &cursorpb.InteractionUpdate_TextDelta{TextDelta: &cursorpb.TextDeltaUpdate{Text: provider.Explain(err)}},
-			}}})
+			reason := provider.Explain(err)
+			if d == nil {
+				slog.Error("✗ "+display(session.Model), "reason", reason, "error", err)
+			}
+			s.setLastError(reason)
+			mu.Lock()
+			_ = writeLogged(client, fromNet, protox.EncodeAgentRunEndError(
+				runID, requestID, protox.ConnectCodeFailedPrecondition,
+				reason, s.errorDetails(err, session.Model),
+			))
+			mu.Unlock()
 		}
 	}()
 	for {

@@ -51,7 +51,7 @@ Keep multiple **Cursor** and **Antigravity** accounts in the **Accounts** tab. W
 Add OpenAI Chat, OpenAI Responses, or Anthropic-compatible endpoints. They are appended to the end of Cursor's model list while official models pass through untouched.
 
 - **Provider groups** — Share base URL, API type, and key across models from the same provider, switch between plans (e.g., Pay-as-you-go / Token Plan) from the group header, or override settings per model.
-- **Works with Agent tools** — Discover upstream models and run capability/speed tests. Models with tool-calling support can read and edit files, run commands, invoke MCP tools, and spawn subagents, with safe resume and fallback models on rate limits or auth errors.
+- **Works with Agent tools** — Discover upstream models and run capability/speed tests. Models with tool-calling support can read and edit files, run commands, invoke MCP tools, and spawn subagents, with safe resume, fallback models, and native Cursor error cards for quota or auth failures with quick plan-switch and model-switch actions.
 
 ## Screenshots
 
@@ -89,7 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/instal
 irm https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/install.ps1 | iex
 ```
 
-The installer picks the right binary for your OS and CPU, verifies `SHA256SUMS.txt`, and installs into your user directory without admin rights. Pin a version with `CURSOR_INNER_VERSION=v0.7.7`.
+The installer picks the right binary for your OS and CPU, verifies `SHA256SUMS.txt`, and installs into your user directory without admin rights. Pin a version with `CURSOR_INNER_VERSION=v0.7.8`.
 
 <details>
 <summary>Install paths</summary>
@@ -280,7 +280,7 @@ Requires Go 1.26+:
 go test ./...
 ./build.sh windows
 ./build.sh darwin arm64
-VERSION=v0.7.7 ./build.sh linux
+VERSION=v0.7.8 ./build.sh linux
 ```
 
 ## Acknowledgements

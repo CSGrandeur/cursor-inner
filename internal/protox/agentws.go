@@ -68,3 +68,31 @@ func EncodeAgentRunAccepted(runID, requestID string) []byte {
 func EncodeAgentMetaAck(requestID string) []byte {
 	return EncodeAgentRunAccepted(requestID, requestID)
 }
+
+// EncodeAgentRunEndError 编码 AgentWebSocketServerFrame.run_end（field 4），携带原生
+// AgentWebSocketConnectError（含 aiserver.v1.ErrorDetails），让客户端弹出原生错误卡片。
+func EncodeAgentRunEndError(runID, requestID string, connectCode uint64, rawMessage string, errorDetails []byte) []byte {
+	if requestID == "" {
+		requestID = runID
+	}
+	if connectCode == 0 {
+		connectCode = ConnectCodeFailedPrecondition
+	}
+	ident := AppendString(nil, 1, runID)
+	ident = AppendString(ident, 2, requestID)
+
+	var wsErr []byte
+	wsErr = AppendVarint(wsErr, 1, connectCode)
+	wsErr = AppendString(wsErr, 2, rawMessage)
+	if len(errorDetails) > 0 {
+		var detail []byte
+		detail = AppendString(detail, 1, ErrorDetailsType)
+		detail = AppendBytes(detail, 2, errorDetails)
+		wsErr = AppendBytes(wsErr, 4, detail)
+	}
+
+	var runEnd []byte
+	runEnd = AppendBytes(runEnd, 1, ident)
+	runEnd = AppendBytes(runEnd, 3, wsErr)
+	return AppendBytes(nil, 4, runEnd)
+}

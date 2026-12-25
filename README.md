@@ -51,7 +51,7 @@
 接入 OpenAI Chat、OpenAI Responses、Anthropic 兼容接口，只追加在 Cursor 模型列表末尾，官方模型原样转发、互不干扰。
 
 - **按供应商分组** — 同服务商共用地址、接口类型和密钥，在组头直接切换按量付费 / Token Plan 等多套套餐；单模型仍可单独覆盖设置。
-- **兼容 Agent 工具** — 支持上游模型拉取和能力测速；模型支持工具调用时，可在 Agent 里读改文件、跑命令、调 MCP 和子代理，支持中断恢复与备用模型兜底。
+- **兼容 Agent 工具** — 支持上游模型拉取和能力测速；模型支持工具调用时，可在 Agent 里读改文件、跑命令、调 MCP 和子代理，支持中断恢复、备用模型兜底，以及通过 Cursor 原生错误卡片提示额度/鉴权问题并提供快捷切换与配置入口。
 
 ## 界面
 
@@ -89,7 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/instal
 irm https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/install.ps1 | iex
 ```
 
-脚本按系统和架构下载对应版本，校验 `SHA256SUMS.txt` 后装到当前用户目录，不需要管理员权限。指定版本可设 `CURSOR_INNER_VERSION=v0.7.7`。
+脚本按系统和架构下载对应版本，校验 `SHA256SUMS.txt` 后装到当前用户目录，不需要管理员权限。指定版本可设 `CURSOR_INNER_VERSION=v0.7.8`。
 
 <details>
 <summary>安装位置</summary>
@@ -280,7 +280,7 @@ sudo trust anchor --remove ~/.config/cursor-inner/ca/ca.crt
 go test ./...
 ./build.sh windows
 ./build.sh darwin arm64
-VERSION=v0.7.7 ./build.sh linux
+VERSION=v0.7.8 ./build.sh linux
 ```
 
 ## 致谢

@@ -20,7 +20,7 @@ func Fallbackable(err error) bool {
 		return false
 	}
 	switch api.Kind {
-	case provider.KindAuth, provider.KindServer, provider.KindRateLimit, provider.KindTimeout, provider.KindContextOverflow:
+	case provider.KindAuth, provider.KindQuota, provider.KindServer, provider.KindRateLimit, provider.KindTimeout, provider.KindContextOverflow:
 		return true
 	default:
 		return false

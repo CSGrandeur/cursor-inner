@@ -233,6 +233,18 @@ func Main(version string) {
 	}
 	url := "http://" + ln.Addr().String()
 	application.SetListen(url)
+	proxy.SetSettingsURL(func() string { return url })
+	proxy.SetGroupLookup(func(id string) (config.Group, bool) {
+		if id == "" {
+			return config.Group{}, false
+		}
+		for _, g := range store.Get().Groups {
+			if g.ID == id {
+				return g, true
+			}
+		}
+		return config.Group{}, false
+	})
 	_ = fsutil.WriteFile(filepath.Join(dir, "listen.url"), []byte(url))
 	term.Start(url, version, func() console.Status {
 		cfg := store.Get()

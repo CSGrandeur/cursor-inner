@@ -18,6 +18,9 @@ func TestFallbackableKinds(t *testing.T) {
 	if !Fallbackable(&provider.APIError{Kind: provider.KindRateLimit}) {
 		t.Fatal("429")
 	}
+	if !Fallbackable(&provider.APIError{Kind: provider.KindQuota}) {
+		t.Fatal("quota")
+	}
 	if !Fallbackable(&provider.APIError{Kind: provider.KindContextOverflow}) {
 		t.Fatal("overflow")
 	}

@@ -18,6 +18,7 @@ type Kind int
 const (
 	KindOther Kind = iota
 	KindRateLimit
+	KindQuota
 	KindServer
 	KindTransport
 	KindTimeout
@@ -56,6 +57,15 @@ func withRetries(err error, retries int) error {
 		return err
 	}
 	return &attemptsError{err: err, retries: retries}
+}
+
+// Retries 返回错误链里记录的重试次数（未重试返回 0）。
+func Retries(err error) int {
+	var tried *attemptsError
+	if errors.As(err, &tried) {
+		return tried.retries
+	}
+	return 0
 }
 
 // Explain 把模型错误说成控制台能直接读的一句。
@@ -120,7 +130,7 @@ func ContentInspection(err error) bool {
 		return inspectionPattern.MatchString(err.Error())
 	}
 	switch api.Kind {
-	case KindTransport, KindTimeout, KindRateLimit, KindContextOverflow, KindEmpty, KindAuth:
+	case KindTransport, KindTimeout, KindRateLimit, KindQuota, KindContextOverflow, KindEmpty, KindAuth:
 		return false
 	}
 	s := strings.ToLower(strings.Join([]string{api.Code, api.Type, api.Text, api.Detail}, " "))
@@ -132,7 +142,7 @@ func Retryable(err error) bool {
 	if !errors.As(err, &api) {
 		return false
 	}
-	if ContentInspection(err) {
+	if ContentInspection(err) || IsQuotaExhausted(err) {
 		return false
 	}
 	switch api.Kind {
@@ -141,6 +151,42 @@ func Retryable(err error) bool {
 	default:
 		return false
 	}
+}
+
+// IsQuotaExhausted 判断错误是否属于套餐/账户配额用尽或欠费（重试不会恢复，适合立即切备用或引导切套餐）。
+func IsQuotaExhausted(err error) bool {
+	if err == nil {
+		return false
+	}
+	var api *APIError
+	if errors.As(err, &api) {
+		if api.Kind == KindQuota || api.Status == 402 {
+			return true
+		}
+		s := strings.ToLower(strings.Join([]string{api.Code, api.Type, api.Detail, api.Text}, " "))
+		return isQuotaText(s) || anyContains(s, "arrearage", "insufficient balance", "insufficient_balance", "余额不足", "欠费")
+	}
+	s := strings.ToLower(err.Error())
+	return isQuotaText(s) || anyContains(s, "arrearage", "insufficient balance", "insufficient_balance", "余额不足", "欠费")
+}
+
+func isQuotaText(s string) bool {
+	return anyContains(s,
+		"allocationquota",
+		"quota has been exhausted",
+		"quota is exhausted",
+		"quota exhausted",
+		"insufficient_quota",
+		"quota exceeded",
+		"exceeded your current quota",
+		"monthly quota",
+		"1-month quota",
+		"额度用完",
+		"额度已用完",
+		"配额已用完",
+		"配额不足",
+		"额度不足",
+	)
 }
 
 // wantsEffortFallback 判断 400 是不是在拒绝 reasoning_effort 的档位。
@@ -296,9 +342,11 @@ func dashscopeKind(body []byte) (Kind, bool) {
 func classifyDashscopeText(s string) (Kind, bool) {
 	s = strings.ToLower(s)
 	switch {
-	case anyContains(s, "throttl", "rate limit", "requests rate", "allocationquota", "flowcontrol", "too many requests", "limit_requests"):
+	case isQuotaText(s):
+		return KindQuota, true
+	case anyContains(s, "throttl", "rate limit", "requests rate", "flowcontrol", "too many requests", "limit_requests"):
 		return KindRateLimit, true
-	case anyContains(s, "arrearage", "insufficient_quota", "insufficient balance", "unpurchased", "accessdenied", "no permission"):
+	case anyContains(s, "arrearage", "insufficient balance", "insufficient_balance", "unpurchased", "accessdenied", "no permission"):
 		return KindAuth, true
 	case anyContains(s, "datainspection", "data_inspection", "responsible_ai", "responsibleai", "content_filter", "contentfilter", "content exists risk"):
 		return KindBadRequest, true
@@ -310,6 +358,56 @@ func classifyDashscopeText(s string) (Kind, bool) {
 		return KindServer, true
 	}
 	return KindOther, false
+}
+
+var (
+	resetRFC3339Re  = regexp.MustCompile(`\b(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))\b`)
+	resetFullUTCRe  = regexp.MustCompile(`(?i)\b(\d{4})[-/](\d{2})[-/](\d{2})[T\s](\d{2}:\d{2}(?::\d{2})?)\s*(UTC|GMT|Z)\b`)
+	resetShortUTCRe = regexp.MustCompile(`(?i)\b(\d{2}-\d{2})\s+(\d{2}:\d{2}(?::\d{2})?)\s*(UTC|GMT)\b`)
+)
+
+// ParseResetTime 从上游配额报错中提取重置时间并换算到目标时区（loc 为 nil 时用本机时区）。
+// 仅带月日的 UTC 时间（如 "01-12 16:00:00 UTC"）按最接近未来的年份补齐，跨年时自动进位到次年。
+func ParseResetTime(text string, now time.Time, loc *time.Location) (local time.Time, raw string, ok bool) {
+	if loc == nil {
+		loc = time.Local
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	if m := resetRFC3339Re.FindStringSubmatch(text); len(m) == 2 {
+		if t, err := time.Parse(time.RFC3339Nano, m[1]); err == nil {
+			return t.In(loc), m[1], true
+		}
+	}
+	if m := resetFullUTCRe.FindStringSubmatch(text); len(m) == 6 {
+		datePart := m[1] + "-" + m[2] + "-" + m[3] + " " + m[4]
+		layout := "2006-01-02 15:04:05"
+		if len(m[4]) == 5 {
+			layout = "2006-01-02 15:04"
+		}
+		if t, err := time.ParseInLocation(layout, datePart, time.UTC); err == nil {
+			return t.In(loc), strings.TrimSpace(m[0]), true
+		}
+	}
+	if m := resetShortUTCRe.FindStringSubmatch(text); len(m) == 4 {
+		layout := "2006-01-02 15:04:05"
+		if len(m[2]) == 5 {
+			layout = "2006-01-02 15:04"
+		}
+		nowUTC := now.UTC()
+		year := nowUTC.Year()
+		cand, err := time.ParseInLocation(layout, fmt.Sprintf("%04d-%s %s", year, m[1], m[2]), time.UTC)
+		if err == nil {
+			if cand.Before(nowUTC.Add(-24 * time.Hour)) {
+				if next, err2 := time.ParseInLocation(layout, fmt.Sprintf("%04d-%s %s", year+1, m[1], m[2]), time.UTC); err2 == nil {
+					cand = next
+				}
+			}
+			return cand.In(loc), strings.TrimSpace(m[0]), true
+		}
+	}
+	return time.Time{}, "", false
 }
 
 func firstNonEmpty(vals ...string) string {

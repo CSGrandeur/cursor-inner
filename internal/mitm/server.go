@@ -38,33 +38,35 @@ import (
 )
 
 type Server struct {
-	mu         sync.Mutex
-	ln         net.Listener
-	httpSrv    *http.Server
-	url        string
-	warning    i18n.Text
-	directNote i18n.Text
-	direct     *procfwd.Forwarder
-	proxy      func() config.Proxy
-	entries    func() []catalog.Entry
-	lookup     func(string) (config.Model, bool)
-	hub        *agent.Hub
-	client     *http.Client
-	running    bool
-	selected   string
-	catalogOK  bool
-	catalogN   int
-	catalogAt  time.Time
-	localN     int
-	officialN  int
-	lastError  string
-	leakN      int
-	leakName   string
-	wsTLS      *tls.Config
-	conns      connCounter
-	drain      drainState
-	released   string
-	localLoop  localLoopSet
+	mu          sync.Mutex
+	ln          net.Listener
+	httpSrv     *http.Server
+	url         string
+	warning     i18n.Text
+	directNote  i18n.Text
+	direct      *procfwd.Forwarder
+	proxy       func() config.Proxy
+	entries     func() []catalog.Entry
+	lookup      func(string) (config.Model, bool)
+	settingsURL func() string
+	groupLookup func(string) (config.Group, bool)
+	hub         *agent.Hub
+	client      *http.Client
+	running     bool
+	selected    string
+	catalogOK   bool
+	catalogN    int
+	catalogAt   time.Time
+	localN      int
+	officialN   int
+	lastError   string
+	leakN       int
+	leakName    string
+	wsTLS       *tls.Config
+	conns       connCounter
+	drain       drainState
+	released    string
+	localLoop   localLoopSet
 	// runs 是本机原生接下的本地循环会话；nativeLoop=false 时退回“给出说明并结束”。
 	runs inference.Runs
 	// sseSeen 记下打开过 RunInferenceSSE 的 request id：这样的 BidiAppend 一定是本地循环的消息。
@@ -92,6 +94,39 @@ func New(proxy func() config.Proxy, entries func() []catalog.Entry, lookup func(
 		return http.ErrUseLastResponse
 	}}
 	return s
+}
+
+// SetSettingsURL 绑定本机设置页地址（如 http://127.0.0.1:xxxx），供原生错误卡片的快捷跳转按钮使用。
+func (s *Server) SetSettingsURL(fn func() string) {
+	s.mu.Lock()
+	s.settingsURL = fn
+	s.runs.SettingsURL = fn
+	s.mu.Unlock()
+}
+
+// SetGroupLookup 绑定模型分组查询，供原生错误卡片感知当前套餐与同组可用替代套餐。
+func (s *Server) SetGroupLookup(fn func(string) (config.Group, bool)) {
+	s.mu.Lock()
+	s.groupLookup = fn
+	s.runs.GroupLookup = fn
+	s.mu.Unlock()
+}
+
+func (s *Server) errorDetails(err error, model config.Model) []byte {
+	s.mu.Lock()
+	urlFn := s.settingsURL
+	grpFn := s.groupLookup
+	s.mu.Unlock()
+	opts := ErrorCardOptions{}
+	if urlFn != nil {
+		opts.SettingsURL = urlFn()
+	}
+	if grpFn != nil && model.GroupID != "" {
+		if g, ok := grpFn(model.GroupID); ok {
+			opts.Group = &g
+		}
+	}
+	return protox.EncodeErrorDetails(BuildErrorCard(err, model, opts))
 }
 
 func (s *Server) Start(ca tls.Certificate) (string, error) {
@@ -594,8 +629,9 @@ func (s *Server) runSSE(w http.ResponseWriter, r *http.Request) {
 			slog.Error("✗ "+name, "reason", provider.Explain(err), "error", err)
 		}
 		slog.Debug("本地模型出错", "request", id, "error", err)
-		s.setLastError(provider.Explain(err))
-		_, _ = w.Write(protox.EndError(err.Error()))
+		reason := provider.Explain(err)
+		s.setLastError(reason)
+		_, _ = w.Write(protox.EndErrorDetails("failed_precondition", reason, s.errorDetails(err, session.Model)))
 		flush(w)
 		return
 	}

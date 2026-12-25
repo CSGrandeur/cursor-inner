@@ -125,6 +125,8 @@ func classifyProbeErr(err error) (string, i18n.Text) {
 			return config.CapUnknown, i18n.Tf("接口鉴权失败（%s），未测出", "Authentication failed (%s); not determined", Explain(err))
 		case KindRateLimit:
 			return config.CapUnknown, i18n.T("429 限流，未测出", "429 rate limited; not determined")
+		case KindQuota:
+			return config.CapUnknown, i18n.T("额度已用完，未测出", "Quota exhausted; not determined")
 		case KindTimeout:
 			return config.CapUnknown, i18n.T("等待响应头超时，未测出", "Timed out waiting for response headers; not determined")
 		case KindServer:
