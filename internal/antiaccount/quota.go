@@ -32,6 +32,7 @@ var (
 const (
 	defaultHubUserAgent = "antigravity/hub/2.37.0 (aidev_client; os_type=windows; arch=amd64; cl=1033035865)"
 	quotaSubTimeout     = 12 * time.Second
+	weeklyThresholdSec  = 12 * 3600
 )
 
 type modelFallbackQuota struct {
@@ -42,14 +43,23 @@ type modelFallbackQuota struct {
 
 type summaryBucketRaw struct {
 	BucketID          string   `json:"bucketId"`
+	DisplayName       string   `json:"displayName"`
 	Window            string   `json:"window"`
 	RemainingFraction *float64 `json:"remainingFraction"`
+	Disabled          bool     `json:"disabled"`
 	ResetTime         string   `json:"resetTime"`
 }
 
 type summaryGroupRaw struct {
 	DisplayName string             `json:"displayName"`
 	Buckets     []summaryBucketRaw `json:"buckets"`
+}
+
+// familyWindows 保存单个模型家族的 5 小时滚动窗口与 7 天周额度窗口。
+type familyWindows struct {
+	w5h  *QuotaBucket
+	w7d  *QuotaBucket
+	wAny *QuotaBucket
 }
 
 // fetchQuota 并发查询订阅档位（ULTRA/PRO/FREE）、模型配额分组与 403 状态。
@@ -116,24 +126,16 @@ func fetchQuotaDetailed(ctx context.Context, client *http.Client, accessToken, u
 		}, false
 	}
 
-	var gemini, claude *QuotaBucket
+	var gemini, claude familyWindows
 	if sumOK && len(groups) > 0 {
-		gemini, claude = extractSummaryBuckets(groups, modelsOK, has3P)
+		gemini, claude = extractSummaryWindows(groups, modelsOK, has3P, now)
 	}
-	if gemini == nil && fbGemini.has {
-		gemini = &QuotaBucket{Label: "Gemini", Percent: fbGemini.percent, ResetAt: fbGemini.resetAt}
-	}
-	if claude == nil && fbClaude.has {
-		claude = &QuotaBucket{Label: "Claude", Percent: fbClaude.percent, ResetAt: fbClaude.resetAt}
-	}
+	applyFallbackWindow(&gemini, "Gemini", fbGemini, now)
+	applyFallbackWindow(&claude, "Claude", fbClaude, now)
 
 	var buckets []QuotaBucket
-	if gemini != nil {
-		buckets = append(buckets, *gemini)
-	}
-	if claude != nil {
-		buckets = append(buckets, *claude)
-	}
+	buckets = appendFamilyWindows(buckets, gemini)
+	buckets = appendFamilyWindows(buckets, claude)
 	return &QuotaInfo{
 		Tier:      tier,
 		Buckets:   buckets,
@@ -269,16 +271,24 @@ func queryAvailableModels(ctx context.Context, client *http.Client, accessToken,
 		if is3P {
 			has3P = true
 		}
-		if info.QuotaInfo == nil || info.QuotaInfo.RemainingFraction == nil {
+		if info.QuotaInfo == nil {
 			continue
 		}
-		pct := clampPercent(*info.QuotaInfo.RemainingFraction)
+		var pct int
+		if info.QuotaInfo.RemainingFraction != nil {
+			pct = clampPercent(*info.QuotaInfo.RemainingFraction)
+		} else if strings.TrimSpace(info.QuotaInfo.ResetTime) != "" {
+			// proto3 JSON 省略 0 值：只带 resetTime、省略 remainingFraction 表示已耗尽（0%）。
+			pct = 0
+		} else {
+			continue
+		}
 		resetAt := parseExpiry(info.QuotaInfo.ResetTime)
 		target := &fbGemini
 		if is3P {
 			target = &fbClaude
 		}
-		if !target.has || pct < target.percent {
+		if !target.has || pct < target.percent || (pct == target.percent && target.resetAt == 0 && resetAt > 0) {
 			target.has = true
 			target.percent = pct
 			target.resetAt = resetAt
@@ -296,87 +306,210 @@ func queryQuotaSummary(ctx context.Context, client *http.Client, accessToken, us
 		return nil, false, false
 	}
 	var doc struct {
-		Groups []summaryGroupRaw `json:"groups"`
+		Groups  []summaryGroupRaw  `json:"groups"`
+		Buckets []summaryBucketRaw `json:"buckets"`
 	}
 	if json.Unmarshal(raw, &doc) != nil {
 		return nil, false, false
 	}
-	return doc.Groups, true, false
+	if len(doc.Groups) > 0 {
+		return doc.Groups, true, false
+	}
+	if len(doc.Buckets) > 0 {
+		return synthesizeGroups(doc.Buckets), true, false
+	}
+	return nil, true, false
 }
 
-func extractSummaryBuckets(groups []summaryGroupRaw, modelsOK, has3P bool) (gemini, claude *QuotaBucket) {
+func synthesizeGroups(buckets []summaryBucketRaw) []summaryGroupRaw {
+	var gem, third []summaryBucketRaw
+	for _, b := range buckets {
+		if isThirdPartyText(b.BucketID + " " + b.DisplayName) {
+			third = append(third, b)
+		} else {
+			gem = append(gem, b)
+		}
+	}
+	var out []summaryGroupRaw
+	if len(gem) > 0 {
+		out = append(out, summaryGroupRaw{DisplayName: "Gemini", Buckets: gem})
+	}
+	if len(third) > 0 {
+		out = append(out, summaryGroupRaw{DisplayName: "Claude", Buckets: third})
+	}
+	return out
+}
+
+func isThirdPartyText(s string) bool {
+	low := strings.ToLower(s)
+	if strings.Contains(low, "argon") {
+		return false
+	}
+	return strings.Contains(low, "claude") || strings.Contains(low, "gpt") || strings.Contains(low, "3p")
+}
+
+func isClaudeGroup(g summaryGroupRaw) bool {
+	if isThirdPartyText(g.DisplayName) {
+		return true
+	}
+	for _, b := range g.Buckets {
+		if isThirdPartyText(b.BucketID + " " + b.DisplayName) {
+			return true
+		}
+	}
+	return false
+}
+
+func isDedicatedGeminiGroup(g summaryGroupRaw) bool {
+	if strings.Contains(strings.ToLower(g.DisplayName), "argon") {
+		return true
+	}
+	for _, b := range g.Buckets {
+		if strings.Contains(strings.ToLower(b.BucketID+" "+b.DisplayName), "argon") {
+			return true
+		}
+	}
+	return false
+}
+
+// extractSummaryWindows 从 retrieveUserQuotaSummary 提取 Gemini 和 Claude 各自的 5h 与 7d（周）双周期配额。
+// 通用 Gemini 组优先于专用代号组（如 Argon），仅在通用组缺少对应窗口时由专用组补位。
+func extractSummaryWindows(groups []summaryGroupRaw, modelsOK, has3P bool, now int64) (gemini, claude familyWindows) {
+	var dedicatedGemini familyWindows
 	for _, g := range groups {
 		if len(g.Buckets) == 0 {
 			continue
 		}
-		gname := strings.ToLower(g.DisplayName)
-		isClaude := !strings.Contains(gname, "argon") &&
-			(strings.Contains(gname, "claude") || strings.Contains(gname, "gpt") || strings.Contains(gname, "3p"))
+		isClaude := isClaudeGroup(g)
 		if isClaude && modelsOK && !has3P {
 			continue
 		}
-		chosen, win := pickGroupBucket(g.Buckets)
-		if chosen == nil || chosen.RemainingFraction == nil {
-			continue
-		}
 		label := "Gemini"
+		target := &gemini
 		if isClaude {
 			label = "Claude"
+			target = &claude
+		} else if isDedicatedGeminiGroup(g) {
+			target = &dedicatedGemini
 		}
-		cand := QuotaBucket{
-			Label:   label,
-			Percent: clampPercent(*chosen.RemainingFraction),
-			ResetAt: parseExpiry(chosen.ResetTime),
-			Window:  win,
+		for i := range g.Buckets {
+			cand, ok := parseSummaryBucket(g.Buckets[i], label, now)
+			if !ok {
+				continue
+			}
+			mergeFamilyWindow(target, cand)
 		}
-		if isClaude {
-			claude = stricterBucket(claude, cand)
-		} else {
-			gemini = stricterBucket(gemini, cand)
-		}
+	}
+	if gemini.w5h == nil && dedicatedGemini.w5h != nil {
+		gemini.w5h = dedicatedGemini.w5h
+	}
+	if gemini.w7d == nil && dedicatedGemini.w7d != nil {
+		gemini.w7d = dedicatedGemini.w7d
+	}
+	if gemini.w5h == nil && gemini.w7d == nil && gemini.wAny == nil && dedicatedGemini.wAny != nil {
+		gemini.wAny = dedicatedGemini.wAny
 	}
 	return gemini, claude
 }
 
-func pickGroupBucket(buckets []summaryBucketRaw) (chosen *summaryBucketRaw, win string) {
-	var b5h, bWeek *summaryBucketRaw
-	for i := range buckets {
-		b := &buckets[i]
-		if b.RemainingFraction == nil {
-			continue
-		}
-		w := strings.ToLower(b.Window)
-		bid := strings.ToLower(b.BucketID)
-		if b5h == nil && (strings.Contains(w, "5h") || strings.Contains(bid, "5h") || strings.Contains(w, "hour") || strings.Contains(bid, "hour")) {
-			b5h = b
-		}
-		if bWeek == nil && (strings.Contains(w, "week") || strings.Contains(bid, "week") || strings.Contains(w, "7d") || strings.Contains(bid, "7d")) {
-			bWeek = b
-		}
+func parseSummaryBucket(b summaryBucketRaw, label string, now int64) (QuotaBucket, bool) {
+	if b.Disabled {
+		return QuotaBucket{}, false
 	}
+	resetAt := parseExpiry(b.ResetTime)
+	var pct int
 	switch {
-	case b5h != nil && bWeek != nil:
-		if *bWeek.RemainingFraction <= 0.001 || *bWeek.RemainingFraction < *b5h.RemainingFraction {
-			return bWeek, "7d"
-		}
-		return b5h, "5h"
-	case b5h != nil:
-		return b5h, "5h"
-	case bWeek != nil:
-		return bWeek, "7d"
+	case b.RemainingFraction != nil:
+		pct = clampPercent(*b.RemainingFraction)
+	case strings.TrimSpace(b.ResetTime) != "" || (strings.TrimSpace(b.BucketID) != "" && strings.TrimSpace(b.Window) != ""):
+		// proto3 JSON 省略值为 0 的 remainingFraction：仍带 resetTime 或 bucketId+window 时按已耗尽 0% 还原。
+		pct = 0
 	default:
-		for i := range buckets {
-			if buckets[i].RemainingFraction != nil {
-				return &buckets[i], ""
-			}
-		}
-		return nil, ""
+		return QuotaBucket{}, false
 	}
+	win := classifyBucketWindow(b.Window, b.BucketID, b.DisplayName, resetAt, now)
+	return QuotaBucket{
+		Label:   label,
+		Percent: pct,
+		ResetAt: resetAt,
+		Window:  win,
+	}, true
+}
+
+func classifyBucketWindow(window, bucketID, displayName string, resetAt, now int64) string {
+	s := strings.ToLower(window + " " + bucketID + " " + displayName)
+	switch {
+	case strings.Contains(s, "week") || strings.Contains(s, "7d") || strings.Contains(s, "7_day") || strings.Contains(s, "7-day"):
+		return "7d"
+	case strings.Contains(s, "5h") || strings.Contains(s, "hour") || strings.Contains(s, "rolling"):
+		return "5h"
+	default:
+		return inferWindowFromReset(resetAt, now)
+	}
+}
+
+func inferWindowFromReset(resetAt, now int64) string {
+	if resetAt <= 0 || now <= 0 || resetAt <= now {
+		return ""
+	}
+	if resetAt-now > weeklyThresholdSec {
+		return "7d"
+	}
+	return "5h"
+}
+
+func mergeFamilyWindow(fw *familyWindows, cand QuotaBucket) {
+	switch cand.Window {
+	case "5h":
+		fw.w5h = stricterBucket(fw.w5h, cand)
+	case "7d":
+		fw.w7d = stricterBucket(fw.w7d, cand)
+	default:
+		fw.wAny = stricterBucket(fw.wAny, cand)
+	}
+}
+
+func applyFallbackWindow(fw *familyWindows, label string, fb modelFallbackQuota, now int64) {
+	if !fb.has {
+		return
+	}
+	// 如果 summary 里 5h 窗口存在但未带重置时刻（例如满额），且模型列表给了 5h 内重置时刻，则顺手补齐。
+	if fw.w5h != nil || fw.w7d != nil || fw.wAny != nil {
+		if fw.w5h != nil && fw.w5h.ResetAt == 0 && fb.resetAt > now && fb.resetAt-now <= weeklyThresholdSec {
+			fw.w5h.ResetAt = fb.resetAt
+		}
+		return
+	}
+	cand := QuotaBucket{
+		Label:   label,
+		Percent: fb.percent,
+		ResetAt: fb.resetAt,
+		Window:  inferWindowFromReset(fb.resetAt, now),
+	}
+	mergeFamilyWindow(fw, cand)
+}
+
+func appendFamilyWindows(dst []QuotaBucket, fw familyWindows) []QuotaBucket {
+	if fw.w5h != nil {
+		dst = append(dst, *fw.w5h)
+	}
+	if fw.w7d != nil {
+		dst = append(dst, *fw.w7d)
+	}
+	if fw.w5h == nil && fw.w7d == nil && fw.wAny != nil {
+		dst = append(dst, *fw.wAny)
+	}
+	return dst
 }
 
 func stricterBucket(cur *QuotaBucket, cand QuotaBucket) *QuotaBucket {
 	if cur == nil || cand.Percent < cur.Percent {
-		return &cand
+		c := cand
+		return &c
+	}
+	if cand.Percent == cur.Percent && cur.ResetAt == 0 && cand.ResetAt > 0 {
+		c := cand
+		return &c
 	}
 	return cur
 }

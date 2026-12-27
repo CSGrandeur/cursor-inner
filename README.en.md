@@ -44,7 +44,7 @@ Point it at one outbound proxy (`socks5` or `http`, with or without auth) to rou
 Keep multiple **Cursor** and **Antigravity** accounts in the **Accounts** tab. Whichever app you used most recently moves to the first subtab automatically.
 
 - **Multiple import options** — Sign in via browser, paste tokens or cookies, batch-import JSON, or import the account currently signed into the app. Export backups stay local.
-- **Quotas & switching** — View `ULTRA`, `PRO+`, `PRO`, `PLUS`, and `FREE` tiers, remaining quota, and reset timers. Switching closes the running app, writes host and WSL credentials atomically (rolling back on failure), and reopens it under active takeover settings.
+- **Quotas & switching** — View `ULTRA`, `PRO+`, `PRO`, `PLUS`, and `FREE` tiers, remaining quota, and reset timers; Antigravity accounts show the 5-hour rolling quota and the 7-day weekly quota side by side for Gemini and Claude. Switching closes the running app, writes host and WSL credentials atomically (rolling back on failure), and reopens it under active takeover settings.
 
 ### 3. Custom models in Cursor
 
@@ -89,7 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/instal
 irm https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/install.ps1 | iex
 ```
 
-The installer picks the right binary for your OS and CPU, verifies `SHA256SUMS.txt`, and installs into your user directory without admin rights. Pin a version with `CURSOR_INNER_VERSION=v0.7.8`.
+The installer picks the right binary for your OS and CPU, verifies `SHA256SUMS.txt`, and installs into your user directory without admin rights. Pin a version with `CURSOR_INNER_VERSION=v0.7.9`.
 
 <details>
 <summary>Install paths</summary>
@@ -280,7 +280,7 @@ Requires Go 1.26+:
 go test ./...
 ./build.sh windows
 ./build.sh darwin arm64
-VERSION=v0.7.8 ./build.sh linux
+VERSION=v0.7.9 ./build.sh linux
 ```
 
 ## Acknowledgements

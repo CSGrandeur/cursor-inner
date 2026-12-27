@@ -44,7 +44,7 @@
 在**账号**页集中管理 **Cursor** 和 **反重力** 账号，两个子标签按最近使用的软件自动排在最前。
 
 - **多种录入方式** — 浏览器授权登录、粘贴 Token / Cookie、JSON 批量导入，或直接导入当前软件已登录的账号；支持导出本机备份。
-- **配额与切号** — 查看 `ULTRA`、`PRO+`、`PRO`、`PLUS`、`FREE` 档位、余量和重置时间；切号时自动关闭软件、写入凭据（含本机与 WSL 同步，失败回滚）并按当前接管设置重启。
+- **配额与切号** — 查看 `ULTRA`、`PRO+`、`PRO`、`PLUS`、`FREE` 档位、余量和重置时间，反重力账号按 Gemini、Claude 分别并排显示 5 小时滚动额度与 7 天周额度；切号时自动关闭软件、写入凭据（含本机与 WSL 同步，失败回滚）并按当前接管设置重启。
 
 ### 3. 在 Cursor 里用自定义模型
 
@@ -89,7 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/instal
 irm https://raw.githubusercontent.com/CSGrandeur/cursor-inner/main/install.ps1 | iex
 ```
 
-脚本按系统和架构下载对应版本，校验 `SHA256SUMS.txt` 后装到当前用户目录，不需要管理员权限。指定版本可设 `CURSOR_INNER_VERSION=v0.7.8`。
+脚本按系统和架构下载对应版本，校验 `SHA256SUMS.txt` 后装到当前用户目录，不需要管理员权限。指定版本可设 `CURSOR_INNER_VERSION=v0.7.9`。
 
 <details>
 <summary>安装位置</summary>
@@ -280,7 +280,7 @@ sudo trust anchor --remove ~/.config/cursor-inner/ca/ca.crt
 go test ./...
 ./build.sh windows
 ./build.sh darwin arm64
-VERSION=v0.7.8 ./build.sh linux
+VERSION=v0.7.9 ./build.sh linux
 ```
 
 ## 致谢

@@ -293,9 +293,10 @@
   .anti-list:empty { display: none; }
   .anti-item {
     display: grid; grid-template-columns: minmax(170px, 1.15fr) minmax(0, 1.45fr) auto;
-    align-items: center; gap: 6px 12px; padding: 7px 10px;
+    align-items: center; gap: 6px 12px; padding: 8px 12px;
     transition: background .12s;
   }
+  .anti-item.has-matrix { grid-template-columns: minmax(190px, 1fr) 388px auto; gap: 6px 14px; }
   .anti-item + .anti-item { border-top: 1px solid var(--line); }
   .anti-item:hover { background: var(--raise); }
   .anti-item.is-current button.anti-email { font-weight: 600; }
@@ -324,6 +325,33 @@
   .anti-badge.tier-free { color: var(--faint); border-color: var(--line); }
   .anti-badge.bad { color: var(--bad); background: var(--bad-soft); }
   .anti-quotas { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+  .anti-quotas.is-matrix { display: grid; gap: 5px; width: 100%; }
+  .anti-q-row {
+    display: grid; grid-template-columns: 46px 156px 156px;
+    align-items: center; gap: 4px 12px;
+  }
+  .anti-q-family {
+    font-size: 11.5px; font-weight: 600; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .anti-q-win {
+    display: grid; grid-template-columns: 24px 36px 34px 44px;
+    align-items: center; gap: 6px;
+    font-size: 11.5px; line-height: 1.3; white-space: nowrap; cursor: help;
+  }
+  .anti-q-win.is-missing { opacity: .45; }
+  .anti-q-tag {
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 16px; padding: 0 3px; border-radius: 4px;
+    font-size: 10px; font-weight: 600; line-height: 1; letter-spacing: .01em;
+    color: var(--muted); background: var(--raise); border: 1px solid var(--line);
+  }
+  .anti-q-tag.w-7d { color: var(--faint); }
+  .anti-q-win .anti-q-track { width: 36px; }
+  .anti-q-win .anti-q-pct { text-align: right; }
+  .anti-q-win .anti-q-reset { text-align: right; }
+  .anti-q-reset.is-none { color: var(--line-strong); }
+  .anti-q-reset.is-urgent { color: var(--bad); }
   .anti-q {
     display: inline-flex; align-items: center; gap: 5px;
     font-size: 11.5px; line-height: 1.3; white-space: nowrap; cursor: help;
@@ -798,14 +826,20 @@
     .acct-shell { padding: 12px 14px; }
     .acct-subbar .desc { flex-basis: 100%; }
   }
+  @media (max-width: 920px) {
+    .anti-item.has-matrix { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 8px 10px; }
+    .anti-item.has-matrix .anti-quotas { grid-column: 1 / -1; grid-row: 2; }
+  }
   @media (max-width: 640px) {
     .acct-head { gap: 8px 10px; }
     .anti-item { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 8px 10px; }
     .anti-item .anti-quotas { grid-column: 1 / -1; grid-row: 2; }
   }
-  @media (max-width: 440px) {
-    .anti-item { grid-template-columns: 1fr; gap: 5px; }
-    .anti-item .anti-quotas { grid-column: 1; grid-row: auto; }
+  @media (max-width: 460px) {
+    .anti-item, .anti-item.has-matrix { grid-template-columns: 1fr; gap: 5px; }
+    .anti-item .anti-quotas, .anti-item.has-matrix .anti-quotas { grid-column: 1; grid-row: auto; }
+    .anti-q-row { grid-template-columns: 46px 156px; row-gap: 4px; }
+    .anti-q-row .anti-q-win:nth-child(3) { grid-column: 2; }
     .anti-ops { justify-content: flex-start; flex-wrap: wrap; }
     .anti-login-row { flex-wrap: wrap; }
     .anti-secret { flex-basis: 100%; }
@@ -1320,7 +1354,7 @@ const MESSAGES = {
     antiRapidSwitchWarn: "距离上次切号不足 90 秒，高频切换容易触发官方风控。", antiSameCurrentWarn: "这个账号已经是当前登录账号，通常无需重复切换。",
     antiRemoveTitle: "删除账号", antiRemoveAsk: "确定删除 {email}？只会从这里的列表移除，不影响反重力当前的登录状态。",
     antiExportTitle: "导出备份", antiExportAsk: "导出文件包含所有账号的 refresh token。请只保存在本机，不要发送给他人。",
-    antiSwitching: "正在切换账号并重启反重力…", antiForbiddenTag: "403 受限", antiForbiddenHint: "账号受限 (403)，无法获取配额", antiExpiredTag: "需重登", antiExpiredHint: "凭据已失效，请重新添加", antiQuotaResetAt: "重置时间：{time}", antiCopyEmailTip: "点击复制邮箱",
+    antiSwitching: "正在切换账号并重启反重力…", antiForbiddenTag: "403 受限", antiForbiddenHint: "账号受限 (403)，无法获取配额", antiExpiredTag: "需重登", antiExpiredHint: "凭据已失效，请重新添加", antiQuotaResetAt: "重置时间：{time}", antiWin5h: "5h", antiWin7d: "周", antiWin5hFull: "5小时滚动", antiWin7dFull: "7天周额度", antiQuotaIdle: "满额未计时", antiQuotaPending: "点击刷新获取该周期", antiCopyEmailTip: "点击复制邮箱",
     antiAdded: "已添加 {email}", antiImported: "已导入 {email}", antiSwitched: "已切换到 {email}", antiRefreshed: "已刷新 {email}", antiRefreshedAll: "已刷新 {ok} 个账号", antiRefreshedAllPartial: "已刷新 {ok} 个账号，{bad} 个失败：{error}", antiRemoved: "已删除 {email}", antiImportJSONDone: "导入完成：成功 {ok}，失败 {bad}",
     proxy: "代理", proxyDesc: "出站代理地址，留空直连。", proxyTip: "一个出站地址。没写协议时自动识别 socks5 或 http，留空则直连。只改地址时不必关 Cursor。",
     scope: "代理范围", scopeGlobal: "全局", scopeOfficial: "仅官方",
@@ -1412,7 +1446,7 @@ const MESSAGES = {
     antiRapidSwitchWarn: "You switched accounts less than 90 seconds ago; frequent switching may trigger anti-abuse checks.", antiSameCurrentWarn: "This account is already active; re-switching is usually unnecessary.",
     antiRemoveTitle: "Remove account", antiRemoveAsk: "Remove {email}? This only deletes it from the list here. Antigravity stays signed in.",
     antiExportTitle: "Export backup", antiExportAsk: "The export file contains refresh tokens for your accounts. Keep it on this computer and do not send it to anyone.",
-    antiSwitching: "Switching account and restarting Antigravity…", antiForbiddenTag: "403", antiForbiddenHint: "Account restricted (403); quota unavailable", antiExpiredTag: "Expired", antiExpiredHint: "Grant expired; add account again", antiQuotaResetAt: "Resets at: {time}", antiCopyEmailTip: "Click to copy email",
+    antiSwitching: "Switching account and restarting Antigravity…", antiForbiddenTag: "403", antiForbiddenHint: "Account restricted (403); quota unavailable", antiExpiredTag: "Expired", antiExpiredHint: "Grant expired; add account again", antiQuotaResetAt: "Resets at: {time}", antiWin5h: "5h", antiWin7d: "7d", antiWin5hFull: "5-hour rolling", antiWin7dFull: "7-day weekly", antiQuotaIdle: "Full (idle)", antiQuotaPending: "Refresh to load this cycle", antiCopyEmailTip: "Click to copy email",
     antiAdded: "Added {email}", antiImported: "Imported {email}", antiSwitched: "Switched to {email}", antiRefreshed: "Refreshed {email}", antiRefreshedAll: "Refreshed {ok} accounts", antiRefreshedAllPartial: "Refreshed {ok} accounts, {bad} failed: {error}", antiRemoved: "Removed {email}", antiImportJSONDone: "Import finished: {ok} succeeded, {bad} failed",
     proxy: "Proxy", proxyDesc: "Outbound proxy address; empty means direct.", proxyTip: "One outbound address. A bare host:port is detected as socks5 or http. Empty means direct. Changing only the address does not close Cursor.",
     scope: "Proxy scope", scopeGlobal: "Global", scopeOfficial: "Official only",
@@ -3263,8 +3297,9 @@ function renderAccounts(state) {
 
   const list = document.querySelector("#anti-account-list");
   list.replaceChildren();
+  const listHasMatrix = accounts.some((a) => Array.isArray(a.quotas) && a.quotas.some((q) => q.window === "5h" || q.window === "7d"));
   for (const account of accounts) {
-    const item = el("li", "anti-item" + (account.current ? " is-current" : ""));
+    const item = el("li", "anti-item" + (account.current ? " is-current" : "") + (listHasMatrix ? " has-matrix" : ""));
     const who = el("div", "anti-who");
     const emailBtn = el("button", "anti-email", account.email);
     emailBtn.type = "button";
@@ -3284,7 +3319,56 @@ function renderAccounts(state) {
     if (badges.childNodes.length) who.append(badges);
 
     const quotas = el("div", "anti-quotas");
-    if (Array.isArray(account.quotas) && account.quotas.length) {
+    const hasWindowedQuotas = Array.isArray(account.quotas) && account.quotas.some((q) => q.window === "5h" || q.window === "7d");
+    if (hasWindowedQuotas) {
+      item.classList.add("has-matrix");
+      quotas.classList.add("is-matrix");
+      const families = [];
+      const byFamily = new Map();
+      for (const q of account.quotas) {
+        const fam = q.label || "Model";
+        if (!byFamily.has(fam)) {
+          const entry = {label: fam, w5h: null, w7d: null, other: null};
+          byFamily.set(fam, entry);
+          families.push(entry);
+        }
+        const entry = byFamily.get(fam);
+        if (q.window === "5h") entry.w5h = q;
+        else if (q.window === "7d") entry.w7d = q;
+        else entry.other = q;
+      }
+      const makeWinCell = (familyLabel, winKey, q) => {
+        const tagText = winKey === "5h" ? t("antiWin5h") : t("antiWin7d");
+        const fullText = winKey === "5h" ? t("antiWin5hFull") : t("antiWin7dFull");
+        const cell = el("span", "anti-q-win" + (q ? "" : " is-missing"));
+        cell.append(el("span", "anti-q-tag w-" + winKey, tagText));
+        const track = el("span", "anti-q-track");
+        if (!q) {
+          cell.append(track, el("span", "anti-q-pct mono", "--"), el("span", "anti-q-reset mono is-none", "—"));
+          cell.dataset.tip = familyLabel + " · " + fullText + " · " + t("antiQuotaPending");
+          return cell;
+        }
+        const pct = Math.max(0, Math.min(100, Number(q.percent) || 0));
+        const fill = el("span", "anti-q-fill" + (pct <= 5 ? " empty" : pct <= 25 ? " low" : ""));
+        fill.style.width = pct + "%";
+        track.append(fill);
+        const resetTxt = formatAntiReset(q.reset_at);
+        const resetEl = el("span", "anti-q-reset mono" + (resetTxt ? (pct <= 5 ? " is-urgent" : "") : " is-none"), resetTxt || "—");
+        cell.append(track, el("span", "anti-q-pct mono", pct + "%"), resetEl);
+        const tipBits = [familyLabel + " · " + fullText + " " + pct + "%"];
+        if (q.reset_at && resetTxt) tipBits.push(t("antiQuotaResetAt", {time: new Date(q.reset_at * 1000).toLocaleString()}));
+        else if (pct >= 100) tipBits.push(t("antiQuotaIdle"));
+        cell.dataset.tip = tipBits.join(" · ");
+        return cell;
+      };
+      for (const fam of families) {
+        const row = el("div", "anti-q-row");
+        row.append(el("span", "anti-q-family", fam.label));
+        row.append(makeWinCell(fam.label, "5h", fam.w5h || (!fam.w7d ? fam.other : null)));
+        row.append(makeWinCell(fam.label, "7d", fam.w7d));
+        quotas.append(row);
+      }
+    } else if (Array.isArray(account.quotas) && account.quotas.length) {
       for (const q of account.quotas) {
         const qNode = el("span", "anti-q");
         const pct = Math.max(0, Math.min(100, Number(q.percent) || 0));
